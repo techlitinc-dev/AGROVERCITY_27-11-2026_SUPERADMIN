@@ -1,4 +1,7 @@
 import json
+import os
+
+os.environ.setdefault("SPA_REBUILD_WAIT", "0")  # no rebuild waits in tests
 
 import httpx
 import pytest
@@ -122,6 +125,97 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
 
     if path == "/v1/admin/marketplace/orders":
         return ok({"data": [], "total": 0, "page": 1, "pageSize": 5})
+
+    if path == "/v1/admin/approvals":
+        return ok({"data": [], "total": 0})
+
+    if path == "/v1/admin/marketplace/categories" and request.method == "GET":
+        return ok({"data": [
+            {"id": "c-1", "name": "Vegetables", "active": True},
+            {"id": "c-2", "name": "Fruits", "active": False},
+        ], "total": 2})
+
+    if path == "/v1/admin/marketplace/categories" and request.method == "POST":
+        return ok({"ok": True})
+
+    if path.startswith("/v1/admin/marketplace/products/") and request.method == "PUT":
+        return ok({"ok": True})
+
+    if path.startswith("/v1/admin/approvals/") and path.endswith("/reject"):
+        return ok({"ok": True})
+
+    if path.startswith("/v1/admin/courses/"):
+        return ok({"ok": True})
+
+    if path == "/v1/admin/content/news" and request.method == "POST":
+        return ok({"ok": True})
+
+    # --- Module 04.02: Agri Vyapari admin surface ---
+    if path == "/v1/admin/vyapari/requirements" and request.method == "GET":
+        return ok({"data": [
+            {"id": "req-1", "crop": "Cotton", "quantity": 40, "maxPrice": 6000, "district": "Nagpur", "status": "open", "createdAt": "2026-11-29T06:00:00+00:00", "responses": 2},
+            {"id": "req-2", "crop": "Wheat", "quantity": 100, "maxPrice": 2400, "district": "Indore", "status": "fulfilled", "createdAt": "2026-10-15T06:00:00+00:00", "responses": 5},
+            {"id": "req-3", "crop": "Soybean", "quantity": 20, "maxPrice": 4200, "district": "Ujjain", "status": "rejected", "createdAt": "2026-11-20T06:00:00+00:00", "responses": 0},
+        ], "total": 3})
+
+    if path == "/v1/admin/vyapari/requirements" and request.method == "POST":
+        return ok({"id": "req-new", "status": "open"})
+
+    if path.startswith("/v1/admin/vyapari/requirements/"):
+        return ok({"id": "req-1", "status": "open"})
+
+    if path == "/v1/admin/vyapari/produce-searches" and request.method == "GET":
+        return ok({"data": [
+            {"id": "s-1", "searcherId": "u-broker", "searcherName": "Vijay Vyapari", "searcherPersona": "broker", "crop": "Cotton", "state": "MH", "minQty": 10, "resultCount": 4, "at": "2026-11-29T08:00:00+00:00"},
+            {"id": "s-2", "searcherId": "u-broker", "searcherName": "Vijay Vyapari", "searcherPersona": "broker", "crop": "Maize", "state": "", "minQty": None, "resultCount": 0, "at": "2026-11-28T08:00:00+00:00"},
+            {"id": "s-3", "searcherId": "u-2", "searcherName": "Other", "searcherPersona": "farmer", "crop": "Cotton", "state": "GJ", "minQty": 5, "resultCount": 2, "at": "2026-11-27T08:00:00+00:00"},
+        ], "total": 3})
+
+    if path == "/v1/admin/vyapari/produce-searches" and request.method == "POST":
+        return ok({"id": "s-new"})
+
+    if path.startswith("/v1/admin/vyapari/produce-searches/") and request.method == "DELETE":
+        return httpx.Response(204)
+
+    if path == "/v1/admin/vyapari/connections" and request.method == "GET":
+        return ok({"data": [
+            {"id": "f-1", "followerId": "u-broker", "followerName": "Vijay Vyapari", "followerPersona": "broker", "targetId": "u-farmer", "targetName": "Ram Farmer", "targetPersona": "farmer", "connectedAt": "2026-11-25T08:00:00+00:00"},
+            {"id": "f-2", "followerId": "u-broker", "followerName": "Vijay Vyapari", "followerPersona": "broker", "targetId": "u-t", "targetName": "T Transport", "targetPersona": "transporter", "connectedAt": "2026-10-01T08:00:00+00:00"},
+        ], "total": 2})
+
+    if path == "/v1/admin/mandi/rates" and request.method == "GET":
+        return ok({"data": [
+            {"id": "r-1", "crop": "Cotton", "mandi": "Nagpur", "modalPrice": 6000, "minPrice": 5800, "maxPrice": 6200, "status": "approved", "date": "2026-11-28"},
+            {"id": "r-2", "crop": "Cotton", "mandi": "Wardha", "modalPrice": 6600, "minPrice": 6400, "maxPrice": 6800, "status": "approved", "date": "2026-11-29"},
+        ], "total": 2})
+
+    if path.startswith("/v1/admin/vyapari/connections/"):
+        return httpx.Response(204)
+
+    # --- Module 04.03: Equipment Owner admin surface ---
+    if path == "/v1/admin/equipment" and request.method == "GET":
+        return ok({"data": [
+            {"id": "eq-1", "name": "Swaraj Tractor", "type": "tractor", "ownerId": "u-1", "location": "Nagpur", "hourlyRate": 450, "docStatus": "verified", "active": True, "createdAt": "2026-11-20T06:00:00+00:00"},
+            {"id": "eq-2", "name": "Thresher T-2", "type": "thresher", "ownerId": "u-2", "location": "Indore", "hourlyRate": 300, "docStatus": "pending", "active": True, "createdAt": "2026-11-28T06:00:00+00:00"},
+        ], "total": 2})
+
+    if path == "/v1/admin/equipment" and request.method == "POST":
+        return ok({"success": True, "equipment": {"id": "eq-new"}})
+
+    if path.startswith("/v1/admin/equipment/bookings"):
+        if request.method == "GET":
+            return ok({"data": [
+                {"id": "bk-1", "entryType": "booking", "userId": "u-1", "equipmentId": "eq-1", "equipmentName": "Swaraj Tractor", "date": "2026-11-30", "slotName": "Morning", "rentRupees": 1800, "status": "pending", "createdAt": "2026-11-29T06:00:00+00:00"},
+                {"id": "bk-2", "entryType": "booking", "userId": "u-2", "equipmentId": "eq-1", "equipmentName": "Swaraj Tractor", "date": "2026-11-25", "slotName": "Full day", "rentRupees": 3600, "status": "accepted", "createdAt": "2026-11-24T06:00:00+00:00"},
+                {"id": "bk-3", "entryType": "booking", "userId": "u-1", "equipmentId": "eq-2", "equipmentName": "Thresher T-2", "date": "2026-11-20", "slotName": "Morning", "rentRupees": 900, "status": "completed", "createdAt": "2026-11-19T06:00:00+00:00", "startedAt": "2026-11-20T06:00:00+00:00", "completedAt": "2026-11-20T14:00:00+00:00"},
+            ], "total": 3})
+        return ok({"success": True, "booking": {"id": "bk-1"}})
+
+    if path.startswith("/v1/admin/equipment/"):
+        return ok({"success": True, "equipment": {"id": "eq-1"}})
+
+    if path.startswith("/v1/admin/content/news/") and request.method == "DELETE":
+        return ok({"ok": True})
 
     if path == "/v1/admin/kyc/pending":
         return ok({"data": [], "total": 0})

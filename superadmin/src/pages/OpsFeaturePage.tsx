@@ -1,0 +1,371 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import DataTable, { type Column } from '../components/DataTable';
+import Modal from '../components/Modal';
+import { opsApi, ApiClientError, type OpsAction, type OpsFeature } from '../lib/api';
+import { fmtNum } from '../lib/exporters';
+
+type Row = Record<string, unknown>;
+
+/* Catalog is static per deploy — fetch once and share across pages. */
+let catalogCache: OpsFeature[] | null = null;
+let catalogPromise: Promise<OpsFeature[]> | null = null;
+
+export function loadCatalog(): Promise<OpsFeature[]> {
+  if (catalogCache) return Promise.resolve(catalogCache);
+  catalogPromise ??= opsApi.catalog().then((c) => {
+    catalogCache = c.features;
+    return c.features;
+  });
+  return catalogPromise;
+}
+
+export function useOpsCatalog(): { features: OpsFeature[] | null; error: string | null } {
+  const [features, setFeatures] = useState<OpsFeature[] | null>(catalogCache);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (features) return;
+    loadCatalog().then(setFeatures).catch((err) =>
+      setError(err instanceof ApiClientError ? err.message : 'Could not load operations catalog.'),
+    );
+  }, [features]);
+  return { features, error };
+}
+
+/* ---------- cell rendering ---------- */
+
+const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+
+const toneByValue = (v: string): 'emerald' | 'harvest' | 'red' | 'slate' => {
+  const t = v.toLowerCase();
+  if (['live', 'active', 'approved', 'verified', 'delivered', 'published', 'true', 'paid', 'open'].includes(t)) return 'emerald';
+  if (['pending', 'requested', 'review', 'in_transit', 'draft'].includes(t)) return 'harvest';
+  if (['rejected', 'suspended', 'cancelled', 'false', 'delisted', 'refunded'].includes(t)) return 'red';
+  return 'slate';
+};
+
+const badge = (text: string, tone: 'emerald' | 'harvest' | 'red' | 'slate' = 'slate') => {
+  const tones = {
+    emerald: 'bg-emerald-100 text-emerald-800',
+    harvest: 'bg-harvest-100 text-harvest-800',
+    red: 'bg-red-100 text-red-700',
+    slate: 'bg-slate-100 text-slate-500',
+  };
+  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${tones[tone]}`}>{text || '—'}</span>;
+};
+
+const fmtDate = (v: string) => {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-IN');
+};
+
+const money = (v: unknown) =>
+  v === null || v === undefined || v === '' ? '—' : `₹${fmtNum(Math.round(Number(v)))}`;
+
+function cell(row: Row, key: string, kind: string) {
+  const v = row[key];
+  if (kind === 'date') return <span className="text-slate-500">{fmtDate(s(v))}</span>;
+  if (kind === 'money') return <span>{money(v)}</span>;
+  if (kind === 'num') return <span className="text-right">{v === null || v === undefined ? '—' : fmtNum(Number(v))}</span>;
+  if (kind === 'badge') return badge(s(v), toneByValue(s(v)));
+  const text = s(v);
+  if (text.length > 48) return <span title={text}>{text.slice(0, 48)}…</span>;
+  return text || '—';
+}
+
+export const rowId = (row: Row, feature: Pick<OpsFeature, 'idKeys' | 'idTemplate'>): string => {
+  if (feature.idTemplate) {
+    return feature.idTemplate.replace(/\{(\w+)\}/g, (_, k: string) => s(row[k]));
+  }
+  for (const key of feature.idKeys ?? []) {
+    const v = row[key];
+    if (v !== undefined && v !== null && v !== '') return String(v);
+  }
+  return '';
+};
+
+/* ---------- action modal ---------- */
+
+export function OpsActionModal({
+  feature,
+  action,
+  target,
+  onClose,
+  onDone,
+}: {
+  feature: OpsFeature;
+  action: OpsAction;
+  target: Row | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reasonKeys = new Set(['reason', 'note', 'resolution', 'resolutionnotes']);
+  const reasonFieldKey = action.fields.find((f) => reasonKeys.has(f.key.toLowerCase()))?.key;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await opsApi.act(feature.key, action.key, {
+        targetId: target ? rowId(target, feature) : undefined,
+        fields: values,
+        reason: reasonFieldKey ? values[reasonFieldKey] ?? '' : reason,
+      });
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Action failed.');
+      setBusy(false);
+    }
+  };
+
+  const targetLabel = target
+    ? (s(target.title ?? target.headline ?? target.name) || rowId(target, feature))
+    : null;
+
+  return (
+    <Modal title={`${action.label}${targetLabel ? ` — ${targetLabel}` : ''}`} onClose={onClose}>
+      <p className="mb-3 text-xs text-slate-500">
+        {feature.title} {target ? `· target ${rowId(target, feature)}` : '· new record'} — the action is sent to the
+        platform immediately and recorded in the audit log.
+      </p>
+      <form onSubmit={submit} className="space-y-3">
+        {action.fields.map((f) => (
+          <label key={f.key} className="block">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-700">
+              {f.label}
+              {f.required && <span className="text-red-500"> *</span>}
+            </span>
+            {f.kind === 'textarea' ? (
+              <textarea
+                value={values[f.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                placeholder={f.placeholder}
+                rows={3}
+                className="input-field"
+              />
+            ) : f.kind === 'boolean' ? (
+              <select
+                value={values[f.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                className="input-field"
+              >
+                <option value="">—</option>
+                <option value="true">True</option>
+                <option value="false">False</option>
+              </select>
+            ) : (
+              <input
+                type={f.kind === 'number' ? 'number' : 'text'}
+                value={values[f.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                placeholder={f.placeholder}
+                className="input-field"
+              />
+            )}
+          </label>
+        ))}
+
+        {!reasonFieldKey && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-700">
+              Note for the audit log
+            </span>
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="input-field" placeholder="Why is this being done? Recorded in the audit log." />
+          </label>
+        )}
+
+        {action.confirm && (
+          <label className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5" />
+            I understand this operation is destructive and cannot be undone.
+          </label>
+        )}
+
+        {error && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{error}</p>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+          <button
+            type="submit"
+            disabled={busy || (action.confirm && !confirmed)}
+            className={action.tone === 'danger' ? 'btn-danger' : 'btn-primary'}
+          >
+            {busy ? 'Working…' : action.label}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- page ---------- */
+
+export default function OpsFeaturePage() {
+  const { featureKey = '' } = useParams();
+  const { features, error: catalogError } = useOpsCatalog();
+  const feature = useMemo(() => features?.find((f) => f.key === featureKey) ?? null, [features, featureKey]);
+
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [rows, setRows] = useState<Row[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ action: OpsAction; target: Row | null } | null>(null);
+
+  const load = useCallback(async () => {
+    if (!feature) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await opsApi.rows(feature.key, { page: 1, pageSize: 100, ...filters });
+      setRows(res.rows);
+      setTotal(res.total);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not load data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [feature, filters]);
+
+  useEffect(() => {
+    setFilters({});
+  }, [featureKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (catalogError) {
+    return (
+      <div className="animate-fade-in">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Operations</h1>
+        <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{catalogError}</p>
+      </div>
+    );
+  }
+
+  if (features && !feature) {
+    return (
+      <div className="animate-fade-in">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Unknown operation</h1>
+        <p className="mt-2 text-sm text-slate-500">
+          No operation named “{featureKey}” is registered. <Link to="/ops" className="font-bold text-emerald-700 hover:underline">Back to operations</Link>
+        </p>
+      </div>
+    );
+  }
+
+  if (!feature) return null;
+
+  const columns: Column<Row>[] = [
+    ...feature.columns.map((c) => ({ key: c.key, label: c.label, render: (r: Row) => cell(r, c.key, c.kind) })),
+    {
+      key: '__actions',
+      label: 'Actions',
+      render: (r: Row) => (
+        <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+          {feature.actions
+            .filter((a) => !a.creates)
+            .map((a) => (
+              <button
+                key={a.key}
+                type="button"
+                onClick={() => setPending({ action: a, target: r })}
+                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  a.tone === 'danger'
+                    ? 'bg-red-50 text-red-700 hover:bg-red-100'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+        </div>
+      ),
+    },
+  ];
+
+  const createActions = feature.actions.filter((a) => a.creates);
+
+  return (
+    <div className="animate-fade-in space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+            <Link to="/ops" className="hover:underline">Operations</Link> / {feature.persona === 'platform' ? 'Platform' : feature.persona}
+          </p>
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{feature.title}</h1>
+          <p className="text-sm text-slate-500">{feature.description}</p>
+        </div>
+        <div className="flex gap-2">
+          {createActions.map((a) => (
+            <button key={a.key} type="button" onClick={() => setPending({ action: a, target: null })} className="btn-primary">
+              {a.label}
+            </button>
+          ))}
+          <button type="button" onClick={() => void load()} className="btn-ghost" disabled={loading}>
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800" role="status">{notice}</p>
+      )}
+
+      <div className="card flex flex-wrap items-center gap-2 p-4">
+        {feature.filters.map((f) => (
+          <select
+            key={f.param}
+            value={filters[f.param] ?? ''}
+            onChange={(e) => setFilters((prev) => ({ ...prev, [f.param]: e.target.value }))}
+            className="input-field !w-44"
+          >
+            <option value="">{f.label}: all</option>
+            {f.options.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        ))}
+        <span className="ml-auto text-xs text-slate-400">
+          {fmtNum(rows.length)} row(s) on this page{total !== null ? ` · ${fmtNum(total)} total` : ''}
+        </span>
+      </div>
+
+      <div className="card p-5">
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => (rowId(r, feature) || JSON.stringify(r)).slice(0, 48)}
+          loading={loading}
+          error={error}
+        />
+      </div>
+
+      {pending && (
+        <OpsActionModal
+          feature={feature}
+          action={pending.action}
+          target={pending.target}
+          onClose={() => setPending(null)}
+          onDone={() => {
+            setNotice(`${pending.action.label} completed.`);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

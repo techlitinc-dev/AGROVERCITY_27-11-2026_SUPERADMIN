@@ -1,15 +1,33 @@
 from contextlib import asynccontextmanager
 
+import asyncio
+import os
+
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from app.config import SPA_DIST, UPSTREAM_BASE_URL, UPSTREAM_TIMEOUT_SECONDS
 from app.routers import auth as auth_router
 from app.routers import dashboard as dashboard_router
+from app.routers import equipment_owner as equipment_owner_router
 from app.routers import market as market_router
+from app.routers import operations as operations_router
 from app.routers import users as users_router
+from app.routers import vyapari as vyapari_router
+
+SPA_INDEX = SPA_DIST / "index.html"
+# vite empties dist/ at the start of every rebuild; a request landing in that
+# window waits for the fresh files instead of erroring. Overridable for tests.
+REBUILD_WAIT_SECONDS = int(os.environ.get("SPA_REBUILD_WAIT", "20"))
+
+REBUILDING_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" />
+<meta http-equiv="refresh" content="5" />
+<title>Agrovercity Superadmin — updating</title></head>
+<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f0fdf4;color:#166534">
+<p>Updating the application&hellip; this page refreshes itself in 5 seconds.</p>
+</body></html>"""
 
 
 @asynccontextmanager
@@ -28,29 +46,46 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router.router)
     app.include_router(users_router.router)
     app.include_router(market_router.router)
+    app.include_router(operations_router.router)
+    app.include_router(vyapari_router.router)
+    app.include_router(equipment_owner_router.router)
 
     @app.get("/api/health")
     async def health():
         return {"status": "ok", "upstream": UPSTREAM_BASE_URL}
 
-    if SPA_DIST.exists():
-        app.mount("/assets", StaticFiles(directory=SPA_DIST / "assets"), name="assets")
-
-        @app.get("/{full_path:path}", include_in_schema=False)
-        async def spa(full_path: str):
-            candidate = (SPA_DIST / full_path).resolve()
-            if full_path and candidate.is_file() and SPA_DIST.resolve() in candidate.parents:
-                return FileResponse(candidate)
-            # A path that looks like a file (hashed bundles, images, ...) but
-            # doesn't exist must 404 — falling back to index.html here makes
-            # stale caches render a blank page (HTML served as JS/CSS).
-            if full_path and "." in full_path.rsplit("/", 1)[-1]:
-                return JSONResponse({"error": {"code": "NOT_FOUND", "message": f"{full_path} not found", "fieldErrors": {}}}, status_code=404)
-            # Client-side route → never cache the shell, so a stale copy can
-            # never reference hashed bundles that no longer exist after a rebuild.
-            response = FileResponse(SPA_DIST / "index.html")
-            response.headers["Cache-Control"] = "no-store, must-revalidate"
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str):
+        candidate = (SPA_DIST / full_path).resolve()
+        in_spa = bool(full_path) and SPA_DIST.resolve() in candidate.parents
+        if in_spa and candidate.is_file():
+            response = FileResponse(candidate)
+            if full_path.startswith("assets/"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             return response
+        if in_spa and "." in full_path.rsplit("/", 1)[-1]:
+            # File-like path that doesn't exist — wait out a frontend rebuild
+            # (vite empties dist/ then rewrites it) in case the file is a
+            # bundle mid-write, then 404. Never serve index.html for these:
+            # stale caches would render a blank page (HTML served as JS/CSS).
+            for _ in range(REBUILD_WAIT_SECONDS * 4):
+                if candidate.is_file():
+                    return FileResponse(candidate)
+                await asyncio.sleep(0.25)
+            return JSONResponse({"error": {"code": "NOT_FOUND", "message": f"{full_path} not found", "fieldErrors": {}}}, status_code=404)
+        # Client-side route → serve the app shell; if a rebuild emptied dist/,
+        # wait for the fresh shell instead of erroring.
+        for _ in range(REBUILD_WAIT_SECONDS * 4):
+            if SPA_INDEX.is_file():
+                break
+            await asyncio.sleep(0.25)
+        if not SPA_INDEX.is_file():
+            return HTMLResponse(REBUILDING_HTML, status_code=503, headers={"Retry-After": "5"})
+        # Never cache the shell, so a stale copy can never reference hashed
+        # bundles that no longer exist after a rebuild.
+        response = FileResponse(SPA_INDEX)
+        response.headers["Cache-Control"] = "no-store, must-revalidate"
+        return response
 
     return app
 

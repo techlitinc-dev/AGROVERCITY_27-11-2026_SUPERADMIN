@@ -43,7 +43,7 @@ def test_dashboard_kpis_aggregates_all_widgets(client):
     assert body["kyc"]["oldestWaiting"] is None
     assert body["approvals"]["total"] == 0
     assert len(body["approvals"]["items"]) == 5  # courses, shops, equipment, listings, ads
-    assert body["activity"] == {"orders": 0, "bookings": 0, "trips": 0, "personaFiltered": False, "error": None}
+    assert body["activity"] == {"orders": 0, "bookings": 3, "trips": 0, "personaFiltered": False, "error": None}
     assert body["coins"]["inCirculation"] == 1290
     assert all(
         body[w]["error"] is None

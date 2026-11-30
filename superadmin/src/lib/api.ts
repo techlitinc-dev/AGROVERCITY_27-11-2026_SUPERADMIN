@@ -357,3 +357,101 @@ export function normalizeSessions(data: unknown): SessionInfo[] {
     })
     .filter((s) => s.jti !== '');
 }
+
+/* --- Operations engine — types mirror backend/app/routers/operations.py --- */
+
+export interface OpsActionField {
+  key: string;
+  label: string;
+  kind: string; // text | textarea | number | boolean
+  required: boolean;
+  placeholder: string;
+}
+
+export interface OpsAction {
+  key: string;
+  label: string;
+  fields: OpsActionField[];
+  confirm: boolean;
+  tone: string;
+  creates: boolean; // no row target — the action creates something new
+}
+
+export interface OpsFeature {
+  key: string;
+  persona: string; // persona key or "platform"
+  title: string;
+  description: string;
+  idKeys: string[];
+  idTemplate?: string; // e.g. "{followerId}/{id}" — overrides idKeys
+  columns: { key: string; label: string; kind: string }[];
+  filters: { param: string; label: string; options: { value: string; label: string }[] }[];
+  search: boolean;
+  actions: OpsAction[];
+}
+
+export interface OpsRows {
+  rows: Record<string, unknown>[];
+  total: number | null;
+  page: number;
+  pageSize: number;
+}
+
+export const opsApi = {
+  catalog: () => request<{ features: OpsFeature[] }>('GET', '/api/operations/catalog'),
+
+  rows: (feature: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<OpsRows>('GET', `/api/operations/${encodeURIComponent(feature)}/rows${suffix}`);
+  },
+
+  act: (feature: string, action: string, payload: { targetId?: string; fields?: Record<string, unknown>; reason?: string }) =>
+    request<unknown>('POST', `/api/operations/${encodeURIComponent(feature)}/${encodeURIComponent(action)}`, { json: payload }),
+};
+
+/* --- Module 04.02: Agri Vyapari — rows + KPIs from the gateway --- */
+
+export interface VyapariViewData {
+  kpis: Record<string, number | string | Record<string, number> | null>;
+  rows: Record<string, unknown>[];
+  total: number | null;
+  page: number;
+  pageSize: number;
+}
+
+export const vyapariApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentRequirements: Record<string, unknown>[];
+      recentSearches: Record<string, unknown>[];
+      recentConnections: Record<string, unknown>[];
+    }>('GET', '/api/personas/agri-vyapari/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/agri-vyapari/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Module 04.03: Equipment Owner — rows + KPIs from the gateway --- */
+
+export const equipmentOwnerApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentBookings: Record<string, unknown>[];
+      recentEquipment: Record<string, unknown>[];
+    }>('GET', '/api/personas/equipment-owner/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/equipment-owner/${encodeURIComponent(view)}${suffix}`);
+  },
+};

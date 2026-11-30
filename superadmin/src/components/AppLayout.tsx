@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import { useAuth } from '../context/AuthContext';
-import { BUILT_PERSONAS } from '../lib/personas';
+import { BUILT_PERSONAS, personaKeyFromRoute, personaRoute } from '../lib/personas';
 
 const SIDEBAR_KEY = 'sa.sidebar';
 
@@ -126,7 +126,7 @@ export default function AppLayout() {
   const personaMatch = useMatch('/personas/:personaKey');
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarPref);
 
-  const activePersona = personaMatch?.params.personaKey ?? null;
+  const activePersona = personaKeyFromRoute(personaMatch?.params.personaKey ?? '');
 
   // Auto-reload when the continuous builder deploys a new bundle: the shell is
   // served no-store, so its asset hash is always the live one — a changed hash
@@ -165,7 +165,9 @@ export default function AppLayout() {
   };
 
   const selectPersona = (key: string | null) => {
-    navigate(key ? `/personas/${key}` : '/');
+    // Custom-built modules live on kebab-case URLs; the rest use the generic
+    // persona home.
+    navigate(key ? `/personas/${personaRoute(key)}` : '/');
   };
 
   const onLogout = async () => {
@@ -202,7 +204,7 @@ export default function AppLayout() {
         <Sidebar
           open={sidebarOpen}
           activePersona={activePersona}
-          onSelectPersona={(key) => selectPersona(activePersona === key ? null : key)}
+          onSelectPersona={selectPersona}
           onClose={() => {
             if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
           }}

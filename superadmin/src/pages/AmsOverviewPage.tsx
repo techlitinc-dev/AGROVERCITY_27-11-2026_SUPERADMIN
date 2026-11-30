@@ -10,6 +10,11 @@ const FEATURE_ITEMS = [
   { to: 'shops', label: 'Shop Profile' },
 ];
 
+const OPS_ITEMS = [
+  { to: '/ops/marketplace_products', label: 'Products (manage — edit, pricing, stock)' },
+  { to: '/ops/marketplace_orders', label: 'Orders (refunds)' },
+];
+
 const fmtMoney = (n?: number) => (n == null ? '—' : `₹${fmtNum(Math.round(n))}`);
 
 export default function AmsOverviewPage() {
@@ -80,6 +85,18 @@ export default function AmsOverviewPage() {
               <Link
                 key={f.to}
                 to={`/personas/agri-market-seller/${f.to}`}
+                className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
+              >
+                {f.label}
+              </Link>
+            ))}
+          </div>
+          <p className="mb-2 mt-4 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Operations</p>
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            {OPS_ITEMS.map((f) => (
+              <Link
+                key={f.to}
+                to={f.to}
                 className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
               >
                 {f.label}

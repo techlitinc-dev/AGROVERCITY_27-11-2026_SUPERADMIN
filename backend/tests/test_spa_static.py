@@ -22,3 +22,14 @@ def test_spa_existing_file_served(client):
     r = client.get("/app_logo.png")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("image/png")
+
+
+def test_spa_shell_missing_returns_self_refreshing_503(client, monkeypatch, tmp_path):
+    """When dist/ is gone (builder rebuilding from scratch), the app shell is
+    unavailable: respond with a page that meta-refreshes until it is back."""
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module, "SPA_INDEX", tmp_path / "missing" / "index.html")
+    r = client.get("/login")
+    assert r.status_code == 503
+    assert "http-equiv=\"refresh\"" in r.text

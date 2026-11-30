@@ -16,6 +16,11 @@ for name in frontend backend public80 public8080 public5274 public5275 public527
   rm -f "$pidfile"
 done
 
+# Safety net: kill any orphaned builder from an earlier start whose pidfile was
+# overwritten — only the pidfile-named one is caught above, duplicates are not.
+pkill -f "AGROVERCITY_27-11-2026_SUPERADMIN/superadmin/node_modules/.bin/vite build --watch" \
+  2>/dev/null && echo "killed orphaned builder process(es)" || true
+
 # Safety net: free the fixed ports in case a wrapper/pid drift left a child behind.
 for port in 5272 8010; do
   if command -v fuser >/dev/null 2>&1; then

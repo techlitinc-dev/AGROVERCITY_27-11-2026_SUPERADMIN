@@ -23,13 +23,24 @@ start() {
   echo "$name started (pid $(cat "$pidfile")) — log: logs/$name.log"
 }
 
+# Continuous frontend builder FIRST: rebuilds dist/ whenever web app sources
+# change. It must be up (and its initial build finished) before we serve, so a
+# request never lands in the window where dist/ is being rewritten.
+start builder "$ROOT/superadmin" npm run build:watch
+for _ in $(seq 1 90); do
+  [ -f "$ROOT/superadmin/dist/index.html" ] && break
+  sleep 1
+done
+if [ ! -f "$ROOT/superadmin/dist/index.html" ]; then
+  echo "ERROR: dist/index.html did not appear — see logs/builder.log" >&2
+  exit 1
+fi
+
 # Backend stays on localhost — internal API only. The web app is served
 # publicly by a single gateway instance on :5272 (production build + API,
 # same origin), running continuously via nohup.
 start backend "$ROOT/backend" "$ROOT/backend/.venv/bin/uvicorn" app.main:app --host 127.0.0.1 --port 8010 --app-dir "$ROOT/backend"
 start public5272 "$ROOT/backend" "$ROOT/backend/.venv/bin/uvicorn" app.main:app --host 0.0.0.0 --port 5272 --app-dir "$ROOT/backend"
-# Continuous frontend builder: rebuilds dist/ whenever web app sources change.
-start builder "$ROOT/superadmin" npm run build:watch
 
 echo
 echo "Web app:    http://<host>:5272/    (production build + API — the only public port)"

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { BUILT_PERSONAS } from '../lib/personas';
 
@@ -66,7 +67,7 @@ function Icon({ kind, className = 'h-4 w-4 flex-shrink-0' }: { kind: keyof typeo
 interface SidebarProps {
   open: boolean;
   activePersona: string | null;
-  onSelectPersona: (key: string) => void;
+  onSelectPersona: (key: string | null) => void;
   onClose: () => void;
 }
 
@@ -75,6 +76,82 @@ const itemBase =
 const itemActive = 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20';
 const itemIdle = 'text-slate-600 hover:bg-slate-50 hover:text-slate-900';
 const sectionTitle = 'px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400';
+
+function Check() {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className="ml-auto h-3.5 w-3.5 flex-shrink-0 text-emerald-600">
+      <path d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" />
+    </svg>
+  );
+}
+
+/** Personas as an expandable dropdown: pick one to open its operational page. */
+function PersonasNav({
+  activePersona,
+  onSelectPersona,
+  onClose,
+}: {
+  activePersona: string | null;
+  onSelectPersona: (key: string | null) => void;
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState(activePersona !== null);
+  const activeLabel = BUILT_PERSONAS.find((p) => p.key === activePersona)?.label;
+
+  const pick = (key: string | null) => {
+    onSelectPersona(key);
+    onClose();
+  };
+
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`w-full ${itemBase} ${activeLabel ? 'text-emerald-800 hover:bg-emerald-50' : itemIdle}`}
+      >
+        <Icon kind="apps" />
+        <span className="truncate">{activeLabel ?? 'Personas'}</span>
+        <svg
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className={`ml-auto h-3 w-3 flex-shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+        >
+          <path d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="ml-4 space-y-1 border-l-2 border-slate-100 pl-2">
+          <button
+            type="button"
+            onClick={() => pick(null)}
+            className={`w-full ${itemBase} ${!activeLabel ? itemActive : itemIdle}`}
+          >
+            <span className="truncate">All personas</span>
+            {!activeLabel && <Check />}
+          </button>
+          {BUILT_PERSONAS.map((p) => {
+            const active = activePersona === p.key;
+            return (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => pick(p.key)}
+                className={`w-full ${itemBase} ${active ? itemActive : itemIdle}`}
+              >
+                <Icon kind="users" className="h-4 w-4 flex-shrink-0 opacity-70" />
+                <span className="truncate">{p.label}</span>
+                {active && <Check />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarProps, 'open'>) {
   return (
@@ -92,23 +169,7 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
       <div className="space-y-1">
         <h4 className={sectionTitle}>Personas</h4>
         <div className="mt-2 space-y-1">
-          {BUILT_PERSONAS.map((p) => {
-            const active = activePersona === p.key;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => {
-                  onSelectPersona(p.key);
-                  onClose();
-                }}
-                className={`w-full ${itemBase} ${active ? itemActive : itemIdle}`}
-              >
-                <Icon kind="users" />
-                <span className="truncate">{p.label}</span>
-              </button>
-            );
-          })}
+          <PersonasNav activePersona={activePersona} onSelectPersona={onSelectPersona} onClose={onClose} />
         </div>
       </div>
 
@@ -122,6 +183,14 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
           <NavLink to="/kyc" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
             <Icon kind="doc" />
             <span className="truncate">KYC Queue</span>
+          </NavLink>
+          <NavLink to="/ops/approvals" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="shield" />
+            <span className="truncate">Approvals</span>
+          </NavLink>
+          <NavLink to="/ops" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="layers" />
+            <span className="truncate">Operations</span>
           </NavLink>
         </div>
       </div>
