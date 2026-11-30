@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import { useAuth } from '../context/AuthContext';
-import { BUILT_PERSONAS, personaKeyFromRoute, personaRoute } from '../lib/personas';
+import { personaKeyFromRoute, personaRoute } from '../lib/personas';
 
 const SIDEBAR_KEY = 'sa.sidebar';
 
@@ -31,102 +31,11 @@ function Hamburger({ onClick }: { onClick: () => void }) {
   );
 }
 
-function PersonasDropdown({ activePersona, onSelect }: { activePersona: string | null; onSelect: (key: string | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const activeLabel = BUILT_PERSONAS.find((p) => p.key === activePersona)?.label;
-
-  return (
-    <div ref={wrapRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-2 rounded-2xl border px-3 py-1.5 text-xs font-bold transition-all ${
-          activeLabel
-            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-        }`}
-      >
-        <span className={`h-1.5 w-1.5 rounded-full ${activeLabel ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-        <span className="truncate">{activeLabel ?? 'Personas'}</span>
-        <svg viewBox="0 0 20 20" fill="currentColor" className={`h-3 w-3 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}>
-          <path d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" />
-        </svg>
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-50 mt-2 max-h-96 w-60 overflow-y-auto rounded-2xl border border-slate-100 bg-white py-2 shadow-2xl animate-fade-in">
-          <button
-            type="button"
-            onClick={() => {
-              onSelect(null);
-              setOpen(false);
-            }}
-            className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
-              !activeLabel ? 'bg-emerald-50 text-emerald-900' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
-            All personas
-            {!activeLabel && (
-              <svg viewBox="0 0 20 20" fill="currentColor" className="ml-auto h-3.5 w-3.5 text-emerald-600">
-                <path d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" />
-              </svg>
-            )}
-          </button>
-          <div className="my-1 border-t border-slate-100" />
-          {BUILT_PERSONAS.map((p) => {
-            const active = p.key === activePersona;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => {
-                  onSelect(p.key);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
-                  active ? 'bg-emerald-50 text-emerald-900' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-200'}`} />
-                {p.label}
-                {active && (
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="ml-auto h-3.5 w-3.5 text-emerald-600">
-                    <path d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const personaMatch = useMatch('/personas/:personaKey');
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarPref);
-
-  const activePersona = personaKeyFromRoute(personaMatch?.params.personaKey ?? '');
 
   // Auto-reload when the continuous builder deploys a new bundle: the shell is
   // served no-store, so its asset hash is always the live one — a changed hash
@@ -164,6 +73,10 @@ export default function AppLayout() {
     });
   };
 
+  const activePersona = location.pathname.startsWith('/personas/')
+    ? personaKeyFromRoute(location.pathname.split('/')[2] ?? '')
+    : null;
+
   const selectPersona = (key: string | null) => {
     // Custom-built modules live on kebab-case URLs; the rest use the generic
     // persona home.
@@ -189,7 +102,6 @@ export default function AppLayout() {
           </NavLink>
 
           <div className="ml-auto flex items-center gap-3">
-            <PersonasDropdown activePersona={activePersona} onSelect={selectPersona} />
             <span className="hidden rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-900 ring-1 ring-emerald-200/80 md:inline">
               {user?.name ?? user?.phone ?? ''}
             </span>

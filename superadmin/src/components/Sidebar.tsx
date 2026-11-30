@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { BUILT_PERSONAS } from '../lib/personas';
+import { NavLink, useLocation } from 'react-router-dom';
+import { PERSONAS } from '../lib/personas';
 
 /* Hand-rolled stroke icons (zero-dependency), farmer-app style. */
 
@@ -55,9 +55,7 @@ const I = {
     </>
   ),
   star: (
-    <>
-      <path d="M10 3.6l1.9 3.9 4.3.6-3.1 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3.1-3 4.3-.6L10 3.6z" />
-    </>
+    <path d="M10 3.6l1.9 3.9 4.3.6-3.1 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3.1-3 4.3-.6L10 3.6z" />
   ),
 };
 
@@ -82,31 +80,23 @@ const itemActive = 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20';
 const itemIdle = 'text-slate-600 hover:bg-slate-50 hover:text-slate-900';
 const sectionTitle = 'px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400';
 
-function Check() {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" className="ml-auto h-3.5 w-3.5 flex-shrink-0 text-emerald-600">
-      <path d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" />
-    </svg>
-  );
-}
-
-/** Personas as an expandable dropdown: pick one to open its operational page. */
-function PersonasNav({
-  activePersona,
-  onSelectPersona,
-  onClose,
+/** Collapsible sidebar group; auto-expands when the current route lives inside. */
+function NavDropdown({
+  title,
+  icon,
+  activePaths,
+  defaultOpen = false,
+  children,
 }: {
-  activePersona: string | null;
-  onSelectPersona: (key: string | null) => void;
-  onClose: () => void;
+  title: string;
+  icon: keyof typeof I;
+  activePaths: string[];
+  defaultOpen?: boolean;
+  children: (renderItem: (to: string, label: React.ReactNode, iconKind?: keyof typeof I) => React.ReactNode) => React.ReactNode;
 }) {
-  const [open, setOpen] = useState(activePersona !== null);
-  const activeLabel = BUILT_PERSONAS.find((p) => p.key === activePersona)?.label;
-
-  const pick = (key: string | null) => {
-    onSelectPersona(key);
-    onClose();
-  };
+  const location = useLocation();
+  const inside = activePaths.some((base) => location.pathname === base || location.pathname.startsWith(`${base}/`));
+  const [open, setOpen] = useState(defaultOpen || inside);
 
   return (
     <div className="space-y-1">
@@ -114,10 +104,10 @@ function PersonasNav({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`w-full ${itemBase} ${activeLabel ? 'text-emerald-800 hover:bg-emerald-50' : itemIdle}`}
+        className={`w-full ${itemBase} ${inside ? 'text-emerald-800 hover:bg-emerald-50' : itemIdle}`}
       >
-        <Icon kind="apps" />
-        <span className="truncate">{activeLabel ?? 'Personas'}</span>
+        <Icon kind={icon} />
+        <span className="truncate">{title}</span>
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -126,41 +116,42 @@ function PersonasNav({
           <path d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" />
         </svg>
       </button>
-
       {open && (
         <div className="ml-4 space-y-1 border-l-2 border-slate-100 pl-2">
-          <button
-            type="button"
-            onClick={() => pick(null)}
-            className={`w-full ${itemBase} ${!activeLabel ? itemActive : itemIdle}`}
-          >
-            <span className="truncate">All personas</span>
-            {!activeLabel && <Check />}
-          </button>
-          {BUILT_PERSONAS.map((p) => {
-            const active = activePersona === p.key;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => pick(p.key)}
-                className={`w-full ${itemBase} ${active ? itemActive : itemIdle}`}
-              >
-                <Icon kind="users" className="h-4 w-4 flex-shrink-0 opacity-70" />
-                <span className="truncate">{p.label}</span>
-                {active && <Check />}
-              </button>
-            );
-          })}
+          {children((to, label, iconKind) => (
+            <NavLink to={to} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+              {iconKind ? <Icon kind={iconKind} className="h-4 w-4 flex-shrink-0 opacity-70" /> : null}
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
+const COMMON_FEATURES: { to: string; label: string }[] = [
+  { to: '/common/ads-promotions', label: 'Ads & Promotions' },
+  { to: '/common/agri-market', label: 'Agri Market' },
+  { to: '/common/agriculture-news-audio', label: 'News & Audio' },
+  { to: '/common/ai-analysis', label: 'AI Analysis' },
+  { to: '/common/ai-crop-scanner', label: 'AI Crop Scanner' },
+  { to: '/common/climate', label: 'Climate' },
+  { to: '/common/coins-rewards', label: 'Coins & Rewards' },
+  { to: '/common/courses', label: 'Courses' },
+  { to: '/common/government-schemes', label: 'Govt Schemes' },
+  { to: '/common/invite-earn', label: 'Invite & Earn' },
+  { to: '/common/my-diary', label: 'My Diary' },
+  { to: '/common/my-land-records', label: 'My Land Records' },
+  { to: '/common/profit-loss', label: 'Profit & Loss' },
+  { to: '/common/ratings-reviews', label: 'Ratings & Reviews' },
+  { to: '/common/saved-following', label: 'Saved & Following' },
+  { to: '/common/tree-plantation', label: 'Tree Plantation' },
+];
+
 function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarProps, 'open'>) {
   return (
-    <div className="flex min-h-full flex-col space-y-6 p-4">
+    <div className="flex min-h-full flex-col space-y-5 p-4">
       <div className="space-y-1">
         <h4 className={sectionTitle}>Overview</h4>
         <div className="mt-2 space-y-1">
@@ -172,109 +163,45 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
       </div>
 
       <div className="space-y-1">
-        <h4 className={sectionTitle}>Personas</h4>
+        <h4 className={sectionTitle}>Navigation</h4>
         <div className="mt-2 space-y-1">
-          <PersonasNav activePersona={activePersona} onSelectPersona={onSelectPersona} onClose={onClose} />
-        </div>
-      </div>
+          <NavDropdown title="Personas" icon="users" activePaths={['/personas']}>
+            {() => (
+              <>
+                {PERSONAS.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => {
+                      onSelectPersona(p.key);
+                      onClose();
+                    }}
+                    className={`w-full ${itemBase} ${activePersona === p.key ? itemActive : itemIdle}`}
+                  >
+                    <Icon kind="users" className="h-4 w-4 flex-shrink-0 opacity-70" />
+                    <span className="truncate">{p.label}</span>
+                  </button>
+                ))}
+              </>
+            )}
+          </NavDropdown>
 
-      <div className="space-y-1">
-        <h4 className={sectionTitle}>Modules</h4>
-        <div className="mt-2 space-y-1">
-          <NavLink to="/users" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">Users &amp; KYC</span>
-          </NavLink>
-          <NavLink to="/kyc" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">KYC Queue</span>
-          </NavLink>
-          <NavLink to="/ops/approvals" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">Approvals</span>
-          </NavLink>
-          <NavLink to="/ops" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="layers" />
-            <span className="truncate">Operations</span>
-          </NavLink>
-          <NavLink to="/reports" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">Reports</span>
-          </NavLink>
-          <NavLink to="/audit" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">Audit Log</span>
-          </NavLink>
-        </div>
-      </div>
+          <NavDropdown title="Modules" icon="layers" activePaths={['/users', '/kyc', '/ops', '/reports', '/audit']}>
+            {(item) => (
+              <>
+                {item('/users', 'Users & KYC', 'shield')}
+                {item('/kyc', 'KYC Queue', 'doc')}
+                {item('/ops/approvals', 'Approvals', 'shield')}
+                {item('/ops', 'Operations', 'layers')}
+                {item('/reports', 'Reports', 'doc')}
+                {item('/audit', 'Audit Log', 'shield')}
+              </>
+            )}
+          </NavDropdown>
 
-      <div className="space-y-1">
-        <h4 className={sectionTitle}>Common Features</h4>
-        <div className="mt-2 space-y-1">
-          <NavLink to="/common/ads-promotions" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="apps" />
-            <span className="truncate">Ads &amp; Promotions</span>
-          </NavLink>
-          <NavLink to="/common/agri-market" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="grid" />
-            <span className="truncate">Agri Market</span>
-          </NavLink>
-          <NavLink to="/common/agriculture-news-audio" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">News &amp; Audio</span>
-          </NavLink>
-          <NavLink to="/common/ai-analysis" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="layers" />
-            <span className="truncate">AI Analysis</span>
-          </NavLink>
-          <NavLink to="/common/ai-crop-scanner" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">AI Crop Scanner</span>
-          </NavLink>
-          <NavLink to="/common/climate" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="grid" />
-            <span className="truncate">Climate</span>
-          </NavLink>
-          <NavLink to="/common/coins-rewards" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">Coins &amp; Rewards</span>
-          </NavLink>
-          <NavLink to="/common/courses" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">Courses</span>
-          </NavLink>
-          <NavLink to="/common/government-schemes" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">Govt Schemes</span>
-          </NavLink>
-          <NavLink to="/common/invite-earn" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="users" />
-            <span className="truncate">Invite &amp; Earn</span>
-          </NavLink>
-          <NavLink to="/common/my-diary" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="doc" />
-            <span className="truncate">My Diary</span>
-          </NavLink>
-          <NavLink to="/common/my-land-records" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="shield" />
-            <span className="truncate">My Land Records</span>
-          </NavLink>
-          <NavLink to="/common/profit-loss" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="grid" />
-            <span className="truncate">Profit &amp; Loss</span>
-          </NavLink>
-          <NavLink to="/common/ratings-reviews" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="star" />
-            <span className="truncate">Ratings &amp; Reviews</span>
-          </NavLink>
-          <NavLink to="/common/saved-following" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="users" />
-            <span className="truncate">Saved &amp; Following</span>
-          </NavLink>
-          <NavLink to="/common/tree-plantation" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
-            <Icon kind="layers" />
-            <span className="truncate">Tree Plantation</span>
-          </NavLink>
+          <NavDropdown title="Common Features" icon="apps" activePaths={['/common']}>
+            {(item) => <>{COMMON_FEATURES.map((f) => item(f.to, f.label))}</>}
+          </NavDropdown>
         </div>
       </div>
 
