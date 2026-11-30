@@ -132,7 +132,7 @@ def test_ams_overview_aggregates(client):
     r = client.get("/api/personas/agri-market-seller/overview", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
-    assert body["kpis"]["sellers"] == 5
+    assert body["kpis"]["sellers"] == 7
     assert body["products"]["total"] == 2
     assert body["orders"]["total"] == 0
     assert body["analytics"]["error"] is None

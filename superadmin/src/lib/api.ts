@@ -371,6 +371,7 @@ export interface OpsActionField {
 export interface OpsAction {
   key: string;
   label: string;
+  path: string; // upstream path template ({id}/{farmerId}/… placeholders)
   fields: OpsActionField[];
   confirm: boolean;
   tone: string;
@@ -407,7 +408,11 @@ export const opsApi = {
     return request<OpsRows>('GET', `/api/operations/${encodeURIComponent(feature)}/rows${suffix}`);
   },
 
-  act: (feature: string, action: string, payload: { targetId?: string; fields?: Record<string, unknown>; reason?: string }) =>
+  act: (
+    feature: string,
+    action: string,
+    payload: { targetId?: string; fields?: Record<string, unknown>; reason?: string; pathParams?: Record<string, string> },
+  ) =>
     request<unknown>('POST', `/api/operations/${encodeURIComponent(feature)}/${encodeURIComponent(action)}`, { json: payload }),
 };
 
@@ -419,6 +424,9 @@ export interface VyapariViewData {
   total: number | null;
   page: number;
   pageSize: number;
+  /** Present on tabbed views (e.g. Batches & Questions). */
+  tabsData?: Record<string, { rows: Record<string, unknown>[]; total: number }>;
+  metrics?: Record<string, unknown>;
 }
 
 export const vyapariApi = {
@@ -453,5 +461,221 @@ export const equipmentOwnerApi = {
     Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<VyapariViewData>('GET', `/api/personas/equipment-owner/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Modules 04.04/04.05: Farm Landlord & Farmer — rows + KPIs --- */
+
+export const farmLandlordApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentListings: Record<string, unknown>[];
+      recentRequests: Record<string, unknown>[];
+    }>('GET', '/api/personas/farm-landlord/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/farm-landlord/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+export const farmerApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentLots: Record<string, unknown>[];
+      recentTrips: Record<string, unknown>[];
+    }>('GET', '/api/personas/farmer/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/farmer/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Modules 04.06/04.07: Gurukul Instructor & Milk Vendor --- */
+
+export const gurukulApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentCourses: Record<string, unknown>[];
+      recentQuestions: Record<string, unknown>[];
+    }>('GET', '/api/personas/gurukul-instructor/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/gurukul-instructor/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+export const milkVendorApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentBills: Record<string, unknown>[];
+      recentClients: Record<string, unknown>[];
+    }>('GET', '/api/personas/milk-vendor/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/milk-vendor/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Modules 04.08/04.09: Transporter & Women Hub --- */
+
+export const transporterApi = {
+  overview: () =>
+    request<{ kpis: Record<string, number>; recentBookings: Record<string, unknown>[] }>(
+      'GET', '/api/personas/transporter/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/transporter/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+export const womenHubApi = {
+  overview: () =>
+    request<{
+      kpis: Record<string, number>;
+      recentIncome: Record<string, unknown>[];
+      recentGardens: Record<string, unknown>[];
+    }>('GET', '/api/personas/women-hub/overview'),
+
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/women-hub/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Module 05: Common features (cross-persona views) --- */
+
+export const commonApi = {
+  view: (view: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/common/${encodeURIComponent(view)}${suffix}`);
+  },
+};
+
+/* --- Module 06: Reports & Exports engine --- */
+
+export interface ReportSource {
+  key: string;
+  group: string;
+  label: string;
+  persona?: string;
+  tabs?: { key: string; label: string }[];
+}
+
+export interface ReportPreview {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  total: number;
+  dateField: string | null;
+}
+
+export type ReportJob = {
+  id: string;
+  sourceKey: string;
+  sourceLabel: string;
+  format: string;
+  status: 'queued' | 'running' | 'ready' | 'failed';
+  rowCount: number | null;
+  reason: string;
+  createdAt: string;
+  finishedAt?: string;
+  error?: string;
+} & Record<string, unknown>;
+
+export const reportsApi = {
+  sources: () => request<{ sources: ReportSource[]; prebuilt: { key: string; label: string }[] }>('GET', '/api/reports/sources'),
+
+  preview: (payload: {
+    sourceKey?: string;
+    params?: Record<string, string>;
+    tab?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    prebuilt?: string;
+  }) => request<ReportPreview>('POST', '/api/reports/preview', { json: payload }),
+
+  createJob: (payload: {
+    sourceKey?: string;
+    params?: Record<string, string>;
+    tab?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    prebuilt?: string;
+    format: 'csv' | 'json';
+    reason: string;
+    columns?: string[];
+    email?: string;
+  }) => request<{ job: ReportJob }>('POST', '/api/reports/jobs', { json: payload }),
+
+  jobs: () => request<{ jobs: ReportJob[] }>('GET', '/api/reports/jobs'),
+
+  removeJob: (id: string) => request<void>('DELETE', `/api/reports/jobs/${encodeURIComponent(id)}`),
+
+  downloadUrl: (id: string) => `/api/reports/jobs/${encodeURIComponent(id)}/download`,
+};
+
+/* --- Module 07: Audit Log (read-only) --- */
+
+export type AuditEntry = {
+  id: string;
+  ts: string;
+  source: 'console' | 'platform';
+  operator: string;
+  module: string;
+  action: string;
+  target: string;
+  reason: string;
+  ip: string;
+  status: 'performed' | 'attempted';
+  previousState: Record<string, unknown> | null;
+  newState: Record<string, unknown> | null;
+} & Record<string, unknown>;
+
+export const auditApi = {
+  entries: (params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ entries: AuditEntry[]; total: number; page: number; pageSize: number }>(
+      'GET', `/api/audit/entries${suffix}`);
+  },
+
+  kpis: () => request<{
+    kpis: {
+      actions24h: number;
+      actions30d: number;
+      byOperator: Record<string, number>;
+      byModule: Record<string, number>;
+      attempted: number;
+      exports30d: number;
+      total: number;
+    };
+  }>('GET', '/api/audit/kpis'),
+
+  exportUrl: (params: Record<string, string>, reason: string, format: 'csv' | 'json') => {
+    const qs = new URLSearchParams({ format, reason, ...params });
+    return `/api/audit/export?${qs.toString()}`;
   },
 };

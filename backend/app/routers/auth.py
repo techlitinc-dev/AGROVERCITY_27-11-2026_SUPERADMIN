@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from app import credentials
+from app import audit, credentials
 from app.config import (
     ADMIN_EMAIL,
     LOGIN_LOCKOUT_SECONDS,
@@ -206,6 +206,13 @@ async def login_email(request: Request, payload: EmailLoginIn):
     if not credentials_ok:
         throttle.record_failure(email)
         remaining = throttle.locked_remaining(email)
+        audit.record(
+            module="auth",
+            target=email,
+            action="attempted login",
+            reason=f"invalid credentials{'' if not remaining else f' — account locked {remaining}s'}",
+            ip=request.client.host if request.client else None,
+        )
         if remaining:
             return _locked_response(remaining)
         return JSONResponse(

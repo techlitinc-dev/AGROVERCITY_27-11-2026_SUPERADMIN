@@ -114,10 +114,22 @@ export function OpsActionModal({
     setBusy(true);
     setError(null);
     try {
+      // Fill any extra path placeholders ({farmerId}, {scanId}, ...) from the
+      // target row — e.g. the AI-scan review path needs both ids.
+      const pathParams: Record<string, string> = {};
+      if (target) {
+        for (const match of action.path.matchAll(/\{(\w+)\}/g)) {
+          const key = match[1];
+          if (key !== 'id' && target[key] !== undefined && target[key] !== null && target[key] !== '') {
+            pathParams[key] = String(target[key]);
+          }
+        }
+      }
       await opsApi.act(feature.key, action.key, {
         targetId: target ? rowId(target, feature) : undefined,
         fields: values,
         reason: reasonFieldKey ? values[reasonFieldKey] ?? '' : reason,
+        pathParams,
       });
       onDone();
       onClose();

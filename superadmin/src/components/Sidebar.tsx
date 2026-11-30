@@ -54,6 +54,11 @@ const I = {
       <path d="M3.5 19.5c.7-3.6 3.4-5.5 6.5-5.5s5.8 1.9 6.5 5.5" />
     </>
   ),
+  star: (
+    <>
+      <path d="M10 3.6l1.9 3.9 4.3.6-3.1 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3.1-3 4.3-.6L10 3.6z" />
+    </>
+  ),
 };
 
 function Icon({ kind, className = 'h-4 w-4 flex-shrink-0' }: { kind: keyof typeof I; className?: string }) {
@@ -191,6 +196,84 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
           <NavLink to="/ops" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
             <Icon kind="layers" />
             <span className="truncate">Operations</span>
+          </NavLink>
+          <NavLink to="/reports" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="doc" />
+            <span className="truncate">Reports</span>
+          </NavLink>
+          <NavLink to="/audit" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="shield" />
+            <span className="truncate">Audit Log</span>
+          </NavLink>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <h4 className={sectionTitle}>Common Features</h4>
+        <div className="mt-2 space-y-1">
+          <NavLink to="/common/ads-promotions" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="apps" />
+            <span className="truncate">Ads &amp; Promotions</span>
+          </NavLink>
+          <NavLink to="/common/agri-market" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="grid" />
+            <span className="truncate">Agri Market</span>
+          </NavLink>
+          <NavLink to="/common/agriculture-news-audio" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="doc" />
+            <span className="truncate">News &amp; Audio</span>
+          </NavLink>
+          <NavLink to="/common/ai-analysis" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="layers" />
+            <span className="truncate">AI Analysis</span>
+          </NavLink>
+          <NavLink to="/common/ai-crop-scanner" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="doc" />
+            <span className="truncate">AI Crop Scanner</span>
+          </NavLink>
+          <NavLink to="/common/climate" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="grid" />
+            <span className="truncate">Climate</span>
+          </NavLink>
+          <NavLink to="/common/coins-rewards" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="shield" />
+            <span className="truncate">Coins &amp; Rewards</span>
+          </NavLink>
+          <NavLink to="/common/courses" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="doc" />
+            <span className="truncate">Courses</span>
+          </NavLink>
+          <NavLink to="/common/government-schemes" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="shield" />
+            <span className="truncate">Govt Schemes</span>
+          </NavLink>
+          <NavLink to="/common/invite-earn" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="users" />
+            <span className="truncate">Invite &amp; Earn</span>
+          </NavLink>
+          <NavLink to="/common/my-diary" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="doc" />
+            <span className="truncate">My Diary</span>
+          </NavLink>
+          <NavLink to="/common/my-land-records" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="shield" />
+            <span className="truncate">My Land Records</span>
+          </NavLink>
+          <NavLink to="/common/profit-loss" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="grid" />
+            <span className="truncate">Profit &amp; Loss</span>
+          </NavLink>
+          <NavLink to="/common/ratings-reviews" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="star" />
+            <span className="truncate">Ratings &amp; Reviews</span>
+          </NavLink>
+          <NavLink to="/common/saved-following" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="users" />
+            <span className="truncate">Saved &amp; Following</span>
+          </NavLink>
+          <NavLink to="/common/tree-plantation" onClick={onClose} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+            <Icon kind="layers" />
+            <span className="truncate">Tree Plantation</span>
           </NavLink>
         </div>
       </div>

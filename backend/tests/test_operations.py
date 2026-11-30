@@ -90,7 +90,7 @@ def test_action_unknown_action_404(client):
 
 
 def test_rows_upstream_error_maps_502(client):
-    assert client.get("/api/operations/news/rows").status_code == 502  # mock: news list not defined
+    assert client.get("/api/operations/soil_tests/rows").status_code == 502  # mock: soil-tests list not defined
 
 
 def test_creatable_action_omits_target(client):

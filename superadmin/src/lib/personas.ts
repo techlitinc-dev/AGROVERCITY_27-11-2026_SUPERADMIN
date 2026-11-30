@@ -24,6 +24,10 @@ const PERSONA_ROUTES: Record<string, string> = {
   agriMarketSeller: 'agri-market-seller',
   agriVyapari: 'agri-vyapari',
   equipmentOwner: 'equipment-owner',
+  farmLandlord: 'farm-landlord',
+  gurukulInstructor: 'gurukul-instructor',
+  milkVendor: 'milk-vendor',
+  womenHub: 'women-hub',
 };
 
 export const personaRoute = (key: string): string => PERSONA_ROUTES[key] ?? key;

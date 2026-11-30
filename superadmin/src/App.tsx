@@ -1,20 +1,35 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import AmsOverviewPage from './pages/AmsOverviewPage';
+import AuditPage from './pages/AuditPage';
+import CommonViewPage from './pages/CommonViewPage';
 import DashboardPage from './pages/DashboardPage';
 import EquipmentOwnerOverviewPage from './pages/EquipmentOwnerOverviewPage';
 import EquipmentOwnerViewPage from './pages/EquipmentOwnerViewPage';
+import FarmLandlordOverviewPage from './pages/FarmLandlordOverviewPage';
+import FarmLandlordViewPage from './pages/FarmLandlordViewPage';
+import GurukulOverviewPage from './pages/GurukulOverviewPage';
+import GurukulViewPage from './pages/GurukulViewPage';
+import FarmerOverviewPage from './pages/FarmerOverviewPage';
+import FarmerViewPage from './pages/FarmerViewPage';
 import KycQueuePage from './pages/KycQueuePage';
 import LoginPage from './pages/LoginPage';
+import MilkVendorOverviewPage from './pages/MilkVendorOverviewPage';
+import MilkVendorViewPage from './pages/MilkVendorViewPage';
 import OpsFeaturePage from './pages/OpsFeaturePage';
 import OpsHomePage from './pages/OpsHomePage';
 import PersonaFeaturePage from './pages/PersonaFeaturePage';
 import PersonaOpsHome from './pages/PersonaOpsHome';
 import ProfilePage from './pages/ProfilePage';
+import ReportsPage from './pages/ReportsPage';
+import TransporterOverviewPage from './pages/TransporterOverviewPage';
+import TransporterViewPage from './pages/TransporterViewPage';
 import UserDetailPage from './pages/UserDetailPage';
 import UsersDirectoryPage from './pages/UsersDirectoryPage';
 import VyapariOverviewPage from './pages/VyapariOverviewPage';
 import VyapariViewPage from './pages/VyapariViewPage';
+import WomenHubOverviewPage from './pages/WomenHubOverviewPage';
+import WomenHubViewPage from './pages/WomenHubViewPage';
 
 export default function App() {
   return (
@@ -32,14 +47,29 @@ export default function App() {
         <Route path="/users" element={<UsersDirectoryPage />} />
         <Route path="/users/:userId" element={<UserDetailPage />} />
         <Route path="/kyc" element={<KycQueuePage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/audit" element={<AuditPage />} />
         <Route path="/ops" element={<OpsHomePage />} />
         <Route path="/ops/:featureKey" element={<OpsFeaturePage />} />
+        <Route path="/common/:view" element={<CommonViewPage />} />
         <Route path="/personas/agri-market-seller" element={<AmsOverviewPage />} />
         <Route path="/personas/agri-market-seller/:feature" element={<PersonaFeaturePage />} />
         <Route path="/personas/agri-vyapari" element={<VyapariOverviewPage />} />
         <Route path="/personas/agri-vyapari/:view" element={<VyapariViewPage />} />
         <Route path="/personas/equipment-owner" element={<EquipmentOwnerOverviewPage />} />
         <Route path="/personas/equipment-owner/:view" element={<EquipmentOwnerViewPage />} />
+        <Route path="/personas/farm-landlord" element={<FarmLandlordOverviewPage />} />
+        <Route path="/personas/farm-landlord/:view" element={<FarmLandlordViewPage />} />
+        <Route path="/personas/farmer" element={<FarmerOverviewPage />} />
+        <Route path="/personas/farmer/:view" element={<FarmerViewPage />} />
+        <Route path="/personas/gurukul-instructor" element={<GurukulOverviewPage />} />
+        <Route path="/personas/gurukul-instructor/:view" element={<GurukulViewPage />} />
+        <Route path="/personas/milk-vendor" element={<MilkVendorOverviewPage />} />
+        <Route path="/personas/milk-vendor/:view" element={<MilkVendorViewPage />} />
+        <Route path="/personas/transporter" element={<TransporterOverviewPage />} />
+        <Route path="/personas/transporter/:view" element={<TransporterViewPage />} />
+        <Route path="/personas/women-hub" element={<WomenHubOverviewPage />} />
+        <Route path="/personas/women-hub/:view" element={<WomenHubViewPage />} />
         <Route path="/personas/:personaKey" element={<PersonaOpsHome />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
