@@ -4,7 +4,8 @@ import asyncio
 import os
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from app.config import SPA_DIST, UPSTREAM_BASE_URL, UPSTREAM_TIMEOUT_SECONDS
@@ -51,6 +52,26 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Agrovercity Superadmin Gateway", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_handler(request: Request, exc: RequestValidationError):
+        """Same error envelope as the upstream API so the UI can show per-field
+        messages instead of a bare failure status."""
+        field_errors: dict[str, str] = {}
+        for err in exc.errors():
+            loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
+            field_errors[".".join(loc) or "body"] = err.get("msg", "invalid value")
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "request validation failed",
+                    "fieldErrors": field_errors,
+                }
+            },
+        )
+
     app.include_router(auth_router.router)
     app.include_router(dashboard_router.router)
     app.include_router(users_router.router)

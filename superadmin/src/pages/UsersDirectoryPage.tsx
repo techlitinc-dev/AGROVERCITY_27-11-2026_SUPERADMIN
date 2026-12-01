@@ -44,22 +44,55 @@ interface CreatedUser {
   warning: string | null;
 }
 
+const PHONE_RE = /^\+?[0-9]{10,15}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Digits only, with at most one leading '+'. */
+const cleanPhone = (v: string): string => (v.startsWith('+') ? '+' : '') + v.replace(/[^\d]/g, '');
+
+interface AddUserForm {
+  name: string; phone: string; email: string; persona: string; state: string; district: string;
+  status: string; kyc_status: string; reason: string;
+}
+
+function validateAddUser(form: AddUserForm): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (form.name.trim().length < 2) errors.name = 'Name is required (min 2 characters).';
+  if (!PHONE_RE.test(form.phone.trim())) errors.phone = 'Enter 10-15 digits with optional leading + (e.g. +919876543210).';
+  if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) errors.email = 'Email format is invalid.';
+  if (form.reason.trim().length < 3) errors.reason = 'Reason is mandatory (min 3 characters) — recorded in the audit log.';
+  return errors;
+}
+
 function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (u: CreatedUser) => void }) {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<AddUserForm>({
     name: '', phone: '', email: '', persona: 'farmer', state: '', district: '',
     status: 'ACTIVE', kyc_status: 'PENDING', reason: '',
   });
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
-    setForm((prev) => ({ ...prev, [key]: e.target.value }));
+  const clientErrors = validateAddUser(form);
+  const errMsg = (key: keyof AddUserForm): string | null => {
+    if (serverErrors[key]) return serverErrors[key];
+    return touched[key] ? clientErrors[key] ?? null : null;
+  };
+  const inputCls = (key: keyof AddUserForm) => `input-field ${errMsg(key) ? '!border-red-300 !ring-red-100' : ''}`;
+
+  const set = (key: keyof AddUserForm, sanitize?: (v: string) => string) => (e: { target: { value: string } }) => {
+    const value = sanitize ? sanitize(e.target.value) : e.target.value;
+    setServerErrors((prev) => ({ ...prev, [key]: '' }));
+    setTouched((prev) => ({ ...prev, [key]: true }));
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (form.name.trim().length < 2) return setError('Name is required (min 2 characters).');
-    if (form.phone.trim().length < 10) return setError('Phone must be at least 10 digits.');
-    if (form.reason.trim().length < 3) return setError('Reason is mandatory (min 3 characters) — recorded in the audit log.');
+    setTouched({ name: true, phone: true, email: true, reason: true, state: true, district: true });
+    setServerErrors({});
+    if (Object.keys(clientErrors).length > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -83,27 +116,40 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
         warning: res.warning ?? null,
       });
     } catch (err) {
+      if (err instanceof ApiClientError && Object.keys(err.fieldErrors).length > 0) {
+        const friendly = Object.fromEntries(
+          Object.entries(err.fieldErrors).map(([k, v]) => [
+            k,
+            v.includes('match pattern') ? 'Invalid format.' : v,
+          ]),
+        );
+        setServerErrors(friendly);
+        setTouched((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(friendly).map((k) => [k, true])) }));
+      }
       setError(err instanceof ApiClientError ? err.message : 'Could not create user.');
       setBusy(false);
     }
   };
 
-  const field = 'mb-3';
   const label = 'mb-1 block text-xs font-semibold text-slate-600';
+  const FieldError = ({ k }: { k: keyof AddUserForm }) =>
+    errMsg(k) ? <p className="mt-0.5 text-xs font-medium text-red-600" role="alert">{errMsg(k)}</p> : null;
 
   return (
     <Modal title="Add user" onClose={() => !busy && onClose()}>
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-1" noValidate>
-        <div className={field}>
+        <div className="mb-3">
           <label className={label} htmlFor="au-name">Full name *</label>
-          <input id="au-name" className="input-field" value={form.name} onChange={set('name')} placeholder="e.g. Ramesh Patel" />
+          <input id="au-name" className={inputCls('name')} value={form.name} onChange={set('name')} placeholder="e.g. Ramesh Patel" />
+          <FieldError k="name" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-phone">Phone *</label>
-            <input id="au-phone" className="input-field" value={form.phone} onChange={set('phone')} placeholder="+91…" />
+            <input id="au-phone" className={inputCls('phone')} value={form.phone} onChange={set('phone', cleanPhone)} placeholder="+91…" inputMode="tel" />
+            <FieldError k="phone" />
           </div>
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-persona">Persona *</label>
             <select id="au-persona" className="input-field" value={form.persona} onChange={set('persona')}>
               {PERSONAS.map((p) => (
@@ -112,29 +158,30 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </select>
           </div>
         </div>
-        <div className={field}>
+        <div className="mb-3">
           <label className={label} htmlFor="au-email">Email</label>
-          <input id="au-email" type="email" className="input-field" value={form.email} onChange={set('email')} placeholder="optional" />
+          <input id="au-email" type="email" className={inputCls('email')} value={form.email} onChange={set('email')} placeholder="optional" />
+          <FieldError k="email" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-state">State</label>
             <input id="au-state" className="input-field" value={form.state} onChange={set('state')} />
           </div>
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-district">District</label>
             <input id="au-district" className="input-field" value={form.district} onChange={set('district')} />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-status">Account status</label>
             <select id="au-status" className="input-field" value={form.status} onChange={set('status')}>
               <option value="ACTIVE">Active</option>
               <option value="SUSPENDED">Suspended</option>
             </select>
           </div>
-          <div className={field}>
+          <div className="mb-3">
             <label className={label} htmlFor="au-kyc">KYC status</label>
             <select id="au-kyc" className="input-field" value={form.kyc_status} onChange={set('kyc_status')}>
               <option value="PENDING">Pending</option>
@@ -143,10 +190,11 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </select>
           </div>
         </div>
-        <div className={field}>
+        <div className="mb-3">
           <label className={label} htmlFor="au-reason">Reason *</label>
-          <textarea id="au-reason" rows={2} className="input-field" value={form.reason} onChange={set('reason')}
+          <textarea id="au-reason" rows={2} className={inputCls('reason')} value={form.reason} onChange={set('reason')}
             placeholder="Why is this account being created? Recorded in the audit log." />
+          <FieldError k="reason" />
         </div>
         <p className="text-xs text-slate-400">
           An initial 6-digit OTP will be issued for this account — share it with the user so they can set their own MPIN.

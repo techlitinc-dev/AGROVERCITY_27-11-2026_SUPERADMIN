@@ -185,8 +185,8 @@ async def reset_mpin(user_id: str, request: Request, payload: ReasonIn):
 
 
 class UserCreateIn(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=10, max_length=16)
+    name: str = Field(min_length=2, max_length=100)  # upstream caps at 100
+    phone: str = Field(pattern=r"^\+?[0-9]{10,15}$")  # upstream caps at 15 chars
     persona: str = Field(pattern=f"^({'|'.join(PERSONA_ROLES)})$")
     email: str | None = Field(default=None, max_length=200)
     state: str | None = Field(default=None, max_length=120)
@@ -259,7 +259,7 @@ async def create_user(request: Request, payload: UserCreateIn):
 
 class UserProfilePatchIn(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
-    phone: str | None = Field(default=None, min_length=10, max_length=16)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
     email: str | None = Field(default=None, max_length=200)
     state: str | None = Field(default=None, max_length=120)
     district: str | None = Field(default=None, max_length=120)

@@ -93,6 +93,8 @@ function ReasonActionModal({
 }
 
 const strVal = (v: unknown): string => (typeof v === 'string' ? v : '');
+const PHONE_RE = /^\+?[0-9]{10,15}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PROFILE_FIELDS: { key: string; label: string; placeholder?: string }[] = [
   { key: 'full_name', label: 'Full name' },
@@ -137,6 +139,9 @@ function EditProfileModal({
       const v = (values[f.key] ?? '').trim();
       if (v) patch[f.key] = v;
     }
+    if ((patch.phone ?? '') && !PHONE_RE.test(patch.phone)) return setError('Phone must be 10-15 digits with optional leading +.');
+    if ((patch.email ?? '') && !EMAIL_RE.test(patch.email)) return setError('Email format is invalid.');
+    if ((patch.full_name ?? '') && patch.full_name.length < 2) return setError('Name must be at least 2 characters.');
     if (Object.keys(patch).length === 0) return setError('Change at least one field.');
     if (reason.trim().length < 3) return setError('Reason is mandatory (min 3 characters) — recorded in the audit log.');
     setBusy(true);

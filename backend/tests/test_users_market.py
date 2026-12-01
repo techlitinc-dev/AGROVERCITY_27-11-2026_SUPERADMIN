@@ -190,6 +190,33 @@ def test_create_user_upstream_conflict_passthrough_no_audit(client, audit_file):
     assert not audit_file.exists()
 
 
+def test_create_user_field_validation_envelope(client, audit_file):
+    """Invalid input is rejected by the gateway with per-field errors in the
+    upstream's error envelope — never a bare 'request validation failed'."""
+    r = client.post(
+        "/api/users",
+        json={"name": "Long Phone", "phone": "+9198765432109999", "persona": "farmer", "reason": "validation envelope test"},
+        headers=AUTH,
+    )
+    assert r.status_code == 422
+    body = r.json()
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    assert "phone" in body["error"]["fieldErrors"]
+    assert not audit_file.exists()
+
+    r = client.post(
+        "/api/users",
+        json={"name": "N" * 101, "phone": "+919876543210", "persona": "farmer", "reason": "validation envelope test"},
+        headers=AUTH,
+    )
+    assert r.status_code == 422
+    assert "name" in r.json()["error"]["fieldErrors"]
+
+    r = client.patch("/api/users/u-1/profile", json={"phone": "+9198765432109999", "reason": "bad phone edit"}, headers=AUTH)
+    assert r.status_code == 422
+    assert "phone" in r.json()["error"]["fieldErrors"]
+
+
 def test_edit_profile_sends_only_changed_fields_and_audits(client, audit_file):
     r = client.patch(
         "/api/users/u-1/profile",
