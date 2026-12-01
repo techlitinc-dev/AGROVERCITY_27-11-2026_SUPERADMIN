@@ -14,7 +14,7 @@
 2. **Sorted & structured**: personas and features are listed alphabetically everywhere (navbar, dropdowns, module list) so any screen is findable in seconds.
 3. **Two-partition rule**: inside every persona, features are always grouped into exactly two partitions — **Persona-Specific Features** and **Common Features** — mirroring what the user sees in the app.
 4. **User-friendly access**: max 2 clicks from login to any data table (Navbar → Persona → Feature).
-5. **Traceability**: every admin action (approve/reject/suspend/export) writes to the Audit Log with a mandatory reason.
+5. **Traceability**: every admin action (create/edit/approve/reject/suspend/override/export) writes to the Audit Log with a mandatory reason.
 
 ---
 
@@ -96,8 +96,8 @@ Single page: users per persona (bar), registrations trend (line), pending KYC co
 ### 4.3 Module 3 — Users & KYC
 | Page | Content |
 |------|---------|
-| Users Directory | All registered users — name, mobile, persona(s), KYC status, joined date; search + persona/status/date filters; export |
-| User 360° Detail | One user's complete cross-persona footprint: profile, KYC docs, activity in every feature they use, coins, referrals, ratings; suspend/reactivate; MPIN reset |
+| Users Directory | All registered users — name, mobile, persona(s), KYC status, joined date; search + persona/status/date filters; **Add User** (superadmin-created accounts bootstrap login with an initial OTP); export |
+| User 360° Detail | One user's complete cross-persona footprint: profile, KYC docs, activity in every feature they use, coins, referrals, ratings; **edit profile**; **KYC override** (verified / rejected / pending / resubmission requested); suspend/reactivate; MPIN reset |
 | KYC Queue | All submitted KYC documents: view → approve / reject with remark |
 
 ### 4.4 Module 4 — Persona Modules (9)

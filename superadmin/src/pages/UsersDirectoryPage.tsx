@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
+import Modal from '../components/Modal';
 import { api, ApiClientError, type AdminUser, type UsersStats } from '../lib/api';
 import { PERSONAS } from '../lib/personas';
 import { fmtNum } from '../lib/exporters';
@@ -35,6 +36,160 @@ function fmtDate(value?: string): string {
 
 const PAGE_SIZE = 15;
 
+interface CreatedUser {
+  id: string;
+  name: string;
+  phone: string;
+  otp: string | null;
+  warning: string | null;
+}
+
+function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (u: CreatedUser) => void }) {
+  const [form, setForm] = useState({
+    name: '', phone: '', email: '', persona: 'farmer', state: '', district: '',
+    status: 'ACTIVE', kyc_status: 'PENDING', reason: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm((prev) => ({ ...prev, [key]: e.target.value }));
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (form.name.trim().length < 2) return setError('Name is required (min 2 characters).');
+    if (form.phone.trim().length < 10) return setError('Phone must be at least 10 digits.');
+    if (form.reason.trim().length < 3) return setError('Reason is mandatory (min 3 characters) — recorded in the audit log.');
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.userCreate({
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        persona: form.persona,
+        email: form.email.trim() || undefined,
+        state: form.state.trim() || undefined,
+        district: form.district.trim() || undefined,
+        status: form.status,
+        kyc_status: form.kyc_status,
+        reason: form.reason.trim(),
+      });
+      const u = res.user ?? {};
+      onCreated({
+        id: String(u.id ?? u.uid ?? ''),
+        name: String(u.name ?? u.fullName ?? form.name.trim()),
+        phone: String(u.phone ?? form.phone.trim()),
+        otp: res.initialOtp,
+        warning: res.warning ?? null,
+      });
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not create user.');
+      setBusy(false);
+    }
+  };
+
+  const field = 'mb-3';
+  const label = 'mb-1 block text-xs font-semibold text-slate-600';
+
+  return (
+    <Modal title="Add user" onClose={() => !busy && onClose()}>
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-1" noValidate>
+        <div className={field}>
+          <label className={label} htmlFor="au-name">Full name *</label>
+          <input id="au-name" className="input-field" value={form.name} onChange={set('name')} placeholder="e.g. Ramesh Patel" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className={field}>
+            <label className={label} htmlFor="au-phone">Phone *</label>
+            <input id="au-phone" className="input-field" value={form.phone} onChange={set('phone')} placeholder="+91…" />
+          </div>
+          <div className={field}>
+            <label className={label} htmlFor="au-persona">Persona *</label>
+            <select id="au-persona" className="input-field" value={form.persona} onChange={set('persona')}>
+              {PERSONAS.map((p) => (
+                <option key={p.key} value={p.key}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className={field}>
+          <label className={label} htmlFor="au-email">Email</label>
+          <input id="au-email" type="email" className="input-field" value={form.email} onChange={set('email')} placeholder="optional" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className={field}>
+            <label className={label} htmlFor="au-state">State</label>
+            <input id="au-state" className="input-field" value={form.state} onChange={set('state')} />
+          </div>
+          <div className={field}>
+            <label className={label} htmlFor="au-district">District</label>
+            <input id="au-district" className="input-field" value={form.district} onChange={set('district')} />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className={field}>
+            <label className={label} htmlFor="au-status">Account status</label>
+            <select id="au-status" className="input-field" value={form.status} onChange={set('status')}>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+          </div>
+          <div className={field}>
+            <label className={label} htmlFor="au-kyc">KYC status</label>
+            <select id="au-kyc" className="input-field" value={form.kyc_status} onChange={set('kyc_status')}>
+              <option value="PENDING">Pending</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+        </div>
+        <div className={field}>
+          <label className={label} htmlFor="au-reason">Reason *</label>
+          <textarea id="au-reason" rows={2} className="input-field" value={form.reason} onChange={set('reason')}
+            placeholder="Why is this account being created? Recorded in the audit log." />
+        </div>
+        <p className="text-xs text-slate-400">
+          An initial 6-digit OTP will be issued for this account — share it with the user so they can set their own MPIN.
+        </p>
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-ghost" disabled={busy}>Cancel</button>
+          <button type="submit" className="btn-primary !px-4 !py-2" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CreatedUserModal({ created, onClose }: { created: CreatedUser; onClose: () => void }) {
+  return (
+    <Modal title="User created" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p className="text-slate-600">
+          <span className="font-bold text-slate-900">{created.name}</span> ({created.phone}) is registered.
+          {created.id && <span className="block text-xs text-slate-400">ID: {created.id}</span>}
+        </p>
+        {created.otp ? (
+          <div className="rounded-xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-200">
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Initial OTP — shown once</p>
+            <p className="font-mono text-2xl font-bold tracking-widest text-emerald-900">{created.otp}</p>
+            <p className="mt-1 text-xs text-emerald-700">The user enters this OTP in the app to set their own MPIN.</p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-harvest-200 bg-harvest-50 px-4 py-3 text-xs text-harvest-800">
+            {created.warning ?? 'User created, but no OTP was returned — issue an MPIN reset from User 360° to bootstrap login.'}
+          </div>
+        )}
+        <div className="flex justify-end">
+          <button type="button" onClick={onClose} className="btn-primary !px-4 !py-2">Done</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export default function UsersDirectoryPage() {
   const navigate = useNavigate();
   const [stats, setStats] = useState<UsersStats | null>(null);
@@ -52,6 +207,8 @@ export default function UsersDirectoryPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [created, setCreated] = useState<CreatedUser | null>(null);
 
   const params = useCallback(
     () => ({
@@ -166,7 +323,12 @@ export default function UsersDirectoryPage() {
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Users Directory</h1>
           <p className="text-sm text-slate-500">Every registered user — search, filter, sort; row click opens User 360°.</p>
         </div>
-        <ExportMenu getPayload={exportAll} disabled={loading} />
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setShowAdd(true)} className="btn-primary !px-4 !py-2">
+            Add User
+          </button>
+          <ExportMenu getPayload={exportAll} disabled={loading} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -269,6 +431,26 @@ export default function UsersDirectoryPage() {
           </span>
         </div>
       </div>
+
+      {showAdd && (
+        <AddUserModal
+          onClose={() => setShowAdd(false)}
+          onCreated={(u) => {
+            setShowAdd(false);
+            setCreated(u);
+            void load();
+          }}
+        />
+      )}
+      {created && (
+        <CreatedUserModal
+          created={created}
+          onClose={() => {
+            setCreated(null);
+            void api.usersStats().then(setStats).catch(() => setStats(null));
+          }}
+        />
+      )}
     </div>
   );
 }

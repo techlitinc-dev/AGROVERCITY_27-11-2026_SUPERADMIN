@@ -8,14 +8,28 @@ upstream audit log records the operator's reason as well.
 
 import asyncio
 
+import httpx
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, model_validator
 
 from app import audit
 from app.upstream import get_http, pass_through_headers
 
 router = APIRouter(prefix="/api", tags=["users"])
+
+# Superadmin persona keys -> upstream role strings (upstream VALID_PROFILES).
+PERSONA_ROLES = {
+    "farmer": "farmer",
+    "agriMarketSeller": "agriMarketSeller",
+    "agriVyapari": "broker",
+    "equipmentOwner": "equipmentOwner",
+    "farmLandlord": "farmLandlord",
+    "gurukulInstructor": "instructor",
+    "milkVendor": "milkSeller",
+    "transporter": "transporter",
+    "womenHub": "womenHub",
+}
 
 USER_LIST_PARAMS = (
     "q", "role", "status", "kyc_status", "is_blocked", "state", "district",
@@ -168,6 +182,210 @@ async def reset_mpin(user_id: str, request: Request, payload: ReasonIn):
             ip=_client_ip(request),
         )
     return resp
+
+
+class UserCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(min_length=10, max_length=16)
+    persona: str = Field(pattern=f"^({'|'.join(PERSONA_ROLES)})$")
+    email: str | None = Field(default=None, max_length=200)
+    state: str | None = Field(default=None, max_length=120)
+    district: str | None = Field(default=None, max_length=120)
+    status: str = Field(default="ACTIVE", pattern="^(ACTIVE|SUSPENDED)$")
+    kyc_status: str = Field(default="PENDING", pattern="^(PENDING|VERIFIED|REJECTED)$")
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/users", status_code=201)
+async def create_user(request: Request, payload: UserCreateIn):
+    """Create a user from the superadmin side, then issue an initial OTP.
+
+    The upstream ignores any mpin on creation, so credentials are bootstrapped
+    via the admin reset flow: the returned OTP is shown once to the operator,
+    and the user sets their own MPIN through the standard reset flow.
+    """
+    reason = payload.reason.strip()
+    role = PERSONA_ROLES[payload.persona]
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    headers["X-Audit-Reason"] = reason
+
+    create_body = {
+        "phone": payload.phone.strip(),
+        "name": payload.name.strip(),
+        "email": payload.email,
+        "primary_role": role,
+        "roles": [role],
+        "state": payload.state,
+        "district": payload.district,
+        "status": payload.status,
+        "kyc_status": payload.kyc_status,
+    }
+    upstream = await client.post("/v1/admin/users", json=create_body, headers=headers)
+    if upstream.status_code >= 400:
+        return Response(
+            content=upstream.content,
+            status_code=upstream.status_code,
+            media_type=upstream.headers.get("content-type", "application/json"),
+        )
+
+    created = upstream.json()
+    uid = created.get("id") or created.get("uid") or ""
+
+    otp = None
+    warning = None
+    if uid:
+        try:
+            otp_resp = await client.post(
+                f"/v1/admin/auth/users/{uid}/reset-mpin", json={}, headers=headers
+            )
+            if otp_resp.status_code < 400:
+                otp_body = otp_resp.json()
+                otp = otp_body.get("otp") or otp_body.get("tempMpin")
+            else:
+                warning = f"user created but initial OTP issuance failed (upstream {otp_resp.status_code})"
+        except Exception as exc:  # pragma: no cover - defensive
+            warning = f"user created but initial OTP issuance failed: {exc}"
+
+    audit.record(
+        module="users",
+        target=uid or payload.phone.strip(),
+        action="user_created",
+        reason=reason,
+        ip=_client_ip(request),
+    )
+    return JSONResponse({"user": created, "initialOtp": otp, "warning": warning}, status_code=201)
+
+
+class UserProfilePatchIn(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    phone: str | None = Field(default=None, min_length=10, max_length=16)
+    email: str | None = Field(default=None, max_length=200)
+    state: str | None = Field(default=None, max_length=120)
+    district: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=300)
+    language: str | None = Field(default=None, max_length=50)
+    bank_account_number: str | None = Field(default=None, max_length=40)
+    bank_ifsc: str | None = Field(default=None, max_length=20)
+    bank_name: str | None = Field(default=None, max_length=120)
+    reason: str = Field(min_length=3, max_length=500)
+
+    @model_validator(mode="after")
+    def _at_least_one_field(self):
+        if not any(v is not None for k, v in self.model_dump().items() if k != "reason"):
+            raise ValueError("at least one profile field must be provided")
+        return self
+
+
+@router.patch("/users/{user_id}/profile")
+async def update_user_profile(user_id: str, request: Request, payload: UserProfilePatchIn):
+    """Edit a user's profile fields from the superadmin side. Reason mandatory."""
+    reason = payload.reason.strip()
+    patch = payload.model_dump(exclude={"reason"}, exclude_none=True)
+    headers = pass_through_headers(request)
+    headers["X-Audit-Reason"] = reason
+    resp = await get_http(request).patch(
+        f"/v1/admin/users/{user_id}/profile", json=patch, headers=headers
+    )
+    if resp.status_code < 400:
+        audit.record(
+            module="users",
+            target=user_id,
+            action="profile_updated",
+            reason=reason,
+            ip=_client_ip(request),
+        )
+    return Response(
+        content=resp.content,
+        status_code=resp.status_code,
+        media_type=resp.headers.get("content-type", "application/json"),
+    )
+
+
+class KycOverrideIn(BaseModel):
+    status: str = Field(
+        pattern="^(VERIFIED|REJECTED|RESUBMISSION_REQUESTED|verified|rejected|pending)$"
+    )
+    remarks: str | None = Field(default=None, max_length=500)
+    document_id: str | None = Field(default=None, max_length=120)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.put("/users/{user_id}/kyc")
+async def override_user_kyc(user_id: str, request: Request, payload: KycOverrideIn):
+    """Override a user's KYC state from the superadmin side — adds resubmission
+    requests alongside the queue's approve/reject. Reason mandatory.
+
+    The upstream saves the status before its user-notification call, and that
+    notification pipeline has no timeout (it can hang for RESUBMISSION_REQUESTED).
+    Cap the wait; on timeout, re-read the status and report honestly."""
+    reason = payload.reason.strip()
+    body = {"status": payload.status}
+    if payload.remarks:
+        body["remarks"] = payload.remarks.strip()
+    if payload.document_id:
+        body["document_id"] = payload.document_id
+    headers = pass_through_headers(request)
+    headers["X-Audit-Reason"] = reason
+    client = get_http(request)
+    try:
+        resp = await asyncio.wait_for(
+            client.put(f"/v1/admin/users/{user_id}/kyc", json=body, headers=headers),
+            timeout=KYC_OVERRIDE_TIMEOUT,
+        )
+    except (TimeoutError, httpx.TimeoutException):
+        applied = await _kyc_status_matches(client, headers, user_id, payload.status)
+        if applied:
+            audit.record(
+                module="users",
+                target=user_id,
+                action="kyc_override",
+                reason=f"{reason} (user notification timed out upstream)",
+                ip=_client_ip(request),
+            )
+            return JSONResponse(
+                {
+                    "success": True,
+                    "applied": True,
+                    "warning": "KYC status was updated, but the upstream user-notification timed out and may not have been delivered.",
+                }
+            )
+        return JSONResponse(
+            {"success": False, "applied": False, "error": "upstream timed out and the KYC status change could not be confirmed"},
+            status_code=504,
+        )
+    if resp.status_code < 400:
+        audit.record(
+            module="users",
+            target=user_id,
+            action="kyc_override",
+            reason=reason,
+            ip=_client_ip(request),
+        )
+    return Response(
+        content=resp.content,
+        status_code=resp.status_code,
+        media_type=resp.headers.get("content-type", "application/json"),
+    )
+
+
+KYC_OVERRIDE_TIMEOUT = 20.0
+
+
+async def _kyc_status_matches(client, headers, user_id: str, expected: str) -> bool:
+    """Re-read the user's KYC status upstream after a timed-out override; True
+    only when the change verifiably landed."""
+    try:
+        check = await asyncio.wait_for(
+            client.get(f"/v1/admin/users/{user_id}/kyc", headers=headers),
+            timeout=10.0,
+        )
+        if check.status_code >= 400:
+            return False
+        actual = str(check.json().get("kycStatus") or "").upper()
+        return actual == expected.upper()
+    except Exception:
+        return False
 
 
 @router.get("/kyc/queue")

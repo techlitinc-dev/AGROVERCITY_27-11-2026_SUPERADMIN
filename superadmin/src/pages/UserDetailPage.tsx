@@ -92,12 +92,200 @@ function ReasonActionModal({
   );
 }
 
+const strVal = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+const PROFILE_FIELDS: { key: string; label: string; placeholder?: string }[] = [
+  { key: 'full_name', label: 'Full name' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'state', label: 'State' },
+  { key: 'district', label: 'District' },
+  { key: 'address', label: 'Address' },
+  { key: 'language', label: 'Language' },
+  { key: 'bank_account_number', label: 'Bank account no.' },
+  { key: 'bank_ifsc', label: 'Bank IFSC' },
+  { key: 'bank_name', label: 'Bank name' },
+];
+
+function EditProfileModal({
+  userId,
+  profile,
+  onClose,
+  onSaved,
+}: {
+  userId: string;
+  profile: Record<string, unknown> | undefined;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      PROFILE_FIELDS.map((f) => [
+        f.key,
+        strVal(profile?.[f.key]) || strVal(profile?.[f.key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())]),
+      ]),
+    ),
+  );
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const patch: Record<string, string> = {};
+    for (const f of PROFILE_FIELDS) {
+      const v = (values[f.key] ?? '').trim();
+      if (v) patch[f.key] = v;
+    }
+    if (Object.keys(patch).length === 0) return setError('Change at least one field.');
+    if (reason.trim().length < 3) return setError('Reason is mandatory (min 3 characters) — recorded in the audit log.');
+    setBusy(true);
+    setError(null);
+    try {
+      await api.userUpdateProfile(userId, { ...patch, reason: reason.trim() });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Profile update failed.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Edit profile" onClose={() => !busy && onClose()}>
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-2" noValidate>
+        <p className="text-xs text-slate-400">Only filled fields are sent — empty fields stay unchanged.</p>
+        <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+          {PROFILE_FIELDS.map((f) => (
+            <label key={f.key} className="block">
+              <span className="mb-0.5 block text-xs font-semibold text-slate-600">{f.label}</span>
+              <input
+                className="input-field"
+                value={values[f.key] ?? ''}
+                onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                placeholder={f.placeholder ?? 'unchanged'}
+              />
+            </label>
+          ))}
+        </div>
+        <div>
+          <label htmlFor="ep-reason" className="mb-0.5 block text-xs font-semibold text-slate-600">
+            Reason <span className="text-red-600">*</span>
+          </label>
+          <textarea id="ep-reason" rows={2} className="input-field" value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder="Recorded in the audit log." />
+        </div>
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-ghost" disabled={busy}>Cancel</button>
+          <button type="submit" className="btn-primary !px-4 !py-2" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const KYC_OVERRIDE_STATUSES = [
+  { value: 'VERIFIED', label: 'Verified' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'RESUBMISSION_REQUESTED', label: 'Resubmission requested' },
+  { value: 'pending', label: 'Pending' },
+];
+
+function OverrideKycModal({
+  userId,
+  docs,
+  onClose,
+  onSaved,
+}: {
+  userId: string;
+  docs: Record<string, unknown>[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [status, setStatus] = useState('RESUBMISSION_REQUESTED');
+  const [docId, setDocId] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (reason.trim().length < 3) return setError('Reason is mandatory (min 3 characters) — recorded in the audit log.');
+    setBusy(true);
+    setError(null);
+    try {
+      await api.userOverrideKyc(userId, {
+        status,
+        remarks: remarks.trim() || undefined,
+        document_id: docId || undefined,
+        reason: reason.trim(),
+      });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'KYC override failed.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Override KYC" onClose={() => !busy && onClose()}>
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-3" noValidate>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="ok-status" className="mb-0.5 block text-xs font-semibold text-slate-600">New status *</label>
+            <select id="ok-status" className="input-field" value={status} onChange={(e) => setStatus(e.target.value)}>
+              {KYC_OVERRIDE_STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ok-doc" className="mb-0.5 block text-xs font-semibold text-slate-600">Document</label>
+            <select id="ok-doc" className="input-field" value={docId} onChange={(e) => setDocId(e.target.value)}>
+              <option value="">User-level (all documents)</option>
+              {docs.map((d, i) => (
+                <option key={String(d.docId ?? i)} value={String(d.docId ?? '')}>
+                  {String(d.docType ?? 'document')} · {String(d.docId ?? i)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="ok-remarks" className="mb-0.5 block text-xs font-semibold text-slate-600">Remarks to user</label>
+          <textarea id="ok-remarks" rows={2} className="input-field" value={remarks} onChange={(e) => setRemarks(e.target.value)}
+            placeholder="Optional — shown to the user with the decision." />
+        </div>
+        <div>
+          <label htmlFor="ok-reason" className="mb-0.5 block text-xs font-semibold text-slate-600">
+            Reason <span className="text-red-600">*</span>
+          </label>
+          <textarea id="ok-reason" rows={2} className="input-field" value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder="Recorded in the audit log." />
+        </div>
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="btn-ghost" disabled={busy}>Cancel</button>
+          <button type="submit" className="btn-primary !px-4 !py-2" disabled={busy}>{busy ? 'Applying…' : 'Apply override'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function UserDetailPage() {
   const { userId = '' } = useParams();
   const navigate = useNavigate();
   const [bundle, setBundle] = useState<Awaited<ReturnType<typeof api.userDetail>> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [action, setAction] = useState<'suspend' | 'reactivate' | 'mpin' | null>(null);
+  const [action, setAction] = useState<'suspend' | 'reactivate' | 'mpin' | 'edit-profile' | 'override-kyc' | null>(null);
   const [tempMpin, setTempMpin] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -222,6 +410,12 @@ export default function UserDetailPage() {
               )}
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
+              <button type="button" onClick={() => setAction('edit-profile')} className="btn-ghost">
+                Edit Profile
+              </button>
+              <button type="button" onClick={() => setAction('override-kyc')} className="btn-ghost">
+                Override KYC
+              </button>
               <button type="button" onClick={() => setAction(blocked ? 'reactivate' : 'suspend')} className={blocked ? 'btn-primary' : 'btn-danger !px-4 !py-2'}>
                 {blocked ? 'Reactivate' : 'Suspend'}
               </button>
@@ -298,6 +492,22 @@ export default function UserDetailPage() {
       )}
       {action === 'mpin' && (
         <ReasonActionModal title="Reset MPIN" cta="Reset MPIN" onConfirm={doMpinReset} onClose={() => setAction(null)} />
+      )}
+      {action === 'edit-profile' && profile && (
+        <EditProfileModal
+          userId={userId}
+          profile={profile as Record<string, unknown>}
+          onClose={() => setAction(null)}
+          onSaved={load}
+        />
+      )}
+      {action === 'override-kyc' && (
+        <OverrideKycModal
+          userId={userId}
+          docs={(bundle?.kyc.data as { data?: Record<string, unknown>[] } | undefined)?.data ?? []}
+          onClose={() => setAction(null)}
+          onSaved={load}
+        />
       )}
       {tempMpin && (
         <Modal title="MPIN reset issued" onClose={() => setTempMpin(null)}>

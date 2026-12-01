@@ -125,6 +125,141 @@ def test_kyc_reject_requires_remark(client, audit_file):
     assert entry["action"] == "kyc_rejected"
 
 
+# --- Superadmin-side user management (add / edit users & KYC) ---
+
+
+def test_create_user_maps_persona_issues_otp_and_audits(client, audit_file):
+    r = client.post(
+        "/api/users",
+        json={
+            "name": "New Operator",
+            "phone": "+919812345678",
+            "persona": "agriVyapari",
+            "state": "Madhya Pradesh",
+            "district": "Indore",
+            "reason": "onboarding partner account",
+        },
+        headers=AUTH,
+    )
+    assert r.status_code == 201
+    body = r.json()
+    assert body["user"]["id"] == "u-new"
+    assert body["initialOtp"] == "4821"
+    assert body["warning"] is None
+
+    calls = [(m, p) for m, p, _, _ in client.calls]
+    assert ("POST", "/v1/admin/users") in calls
+    assert ("POST", "/v1/admin/auth/users/u-new/reset-mpin") in calls
+    create = next(c for c in client.calls if c[1] == "/v1/admin/users")
+    assert create[3]["primary_role"] == "broker"
+    assert create[3]["roles"] == ["broker"]
+    assert create[3]["status"] == "ACTIVE"
+    assert create[3]["kyc_status"] == "PENDING"
+    assert create[2].get("x-audit-reason") == "onboarding partner account"
+
+    entry = json.loads(audit_file.read_text().strip().splitlines()[-1])
+    assert entry["module"] == "users"
+    assert entry["action"] == "user_created"
+    assert entry["target"] == "u-new"
+    assert entry["reason"] == "onboarding partner account"
+
+
+def test_create_user_requires_reason_and_valid_persona(client, audit_file):
+    r = client.post(
+        "/api/users",
+        json={"name": "No Reason", "phone": "+919812345678", "persona": "farmer"},
+        headers=AUTH,
+    )
+    assert r.status_code == 422
+    r = client.post(
+        "/api/users",
+        json={"name": "Bad Persona", "phone": "+919812345678", "persona": "superadmin", "reason": "not allowed"},
+        headers=AUTH,
+    )
+    assert r.status_code == 422
+    assert not audit_file.exists()
+
+
+def test_create_user_upstream_conflict_passthrough_no_audit(client, audit_file):
+    r = client.post(
+        "/api/users",
+        json={"name": "Dup User", "phone": "+919000000000", "persona": "farmer", "reason": "trying duplicate"},
+        headers=AUTH,
+    )
+    assert r.status_code == 409
+    assert not audit_file.exists()
+
+
+def test_edit_profile_sends_only_changed_fields_and_audits(client, audit_file):
+    r = client.patch(
+        "/api/users/u-1/profile",
+        json={"state": "Bihar", "district": "Patna", "language": "hi", "reason": "corrected address"},
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    method, path, headers, body = client.calls[-1]
+    assert (method, path) == ("PATCH", "/v1/admin/users/u-1/profile")
+    assert body == {"state": "Bihar", "district": "Patna", "language": "hi"}
+    assert headers.get("x-audit-reason") == "corrected address"
+    entry = json.loads(audit_file.read_text().strip().splitlines()[-1])
+    assert entry["action"] == "profile_updated"
+    assert entry["target"] == "u-1"
+
+
+def test_edit_profile_requires_a_field_and_reason(client, audit_file):
+    r = client.patch("/api/users/u-1/profile", json={"reason": "nothing to change"}, headers=AUTH)
+    assert r.status_code == 422
+    r = client.patch("/api/users/u-1/profile", json={"state": "Goa"}, headers=AUTH)
+    assert r.status_code == 422
+    assert not audit_file.exists()
+
+
+def test_override_kyc_forwards_and_audits(client, audit_file):
+    r = client.put(
+        "/api/users/u-1/kyc",
+        json={
+            "status": "RESUBMISSION_REQUESTED",
+            "remarks": "upload a clearer photo",
+            "document_id": "doc-9",
+            "reason": "image unreadable on aadhaar",
+        },
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    method, path, headers, body = client.calls[-1]
+    assert (method, path) == ("PUT", "/v1/admin/users/u-1/kyc")
+    assert body == {"status": "RESUBMISSION_REQUESTED", "remarks": "upload a clearer photo", "document_id": "doc-9"}
+    assert headers.get("x-audit-reason") == "image unreadable on aadhaar"
+    entry = json.loads(audit_file.read_text().strip().splitlines()[-1])
+    assert entry["action"] == "kyc_override"
+    assert entry["target"] == "u-1"
+
+
+def test_override_kyc_rejects_bad_status_and_missing_reason(client, audit_file):
+    r = client.put("/api/users/u-1/kyc", json={"status": "BANANA", "reason": "invalid status test"}, headers=AUTH)
+    assert r.status_code == 422
+    r = client.put("/api/users/u-1/kyc", json={"status": "VERIFIED"}, headers=AUTH)
+    assert r.status_code == 422
+    assert not audit_file.exists()
+
+
+def test_override_kyc_upstream_notify_timeout_verifies_and_warns(client, audit_file):
+    """The upstream notification pipeline can hang (no timeout). The gateway must
+    cap the wait, confirm the status change landed, and say so honestly."""
+    r = client.put(
+        "/api/users/u-1/kyc",
+        json={"status": "RESUBMISSION_REQUESTED", "remarks": "__timeout__", "reason": "notify pipeline hangs upstream"},
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["applied"] is True
+    assert "notification" in body["warning"]
+    entry = json.loads(audit_file.read_text().strip().splitlines()[-1])
+    assert entry["action"] == "kyc_override"
+    assert "timed out upstream" in entry["reason"]
+
+
 # --- Module 04.01 ---
 
 

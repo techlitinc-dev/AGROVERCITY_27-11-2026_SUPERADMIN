@@ -213,6 +213,29 @@ export const api = {
   userResetMpin: (userId: string, reason: string) =>
     request<{ tempMpin?: string }>('POST', `/api/users/${encodeURIComponent(userId)}/reset-mpin`, { json: { reason } }),
 
+  userCreate: (payload: {
+    name: string;
+    phone: string;
+    persona: string;
+    email?: string;
+    state?: string;
+    district?: string;
+    status?: string;
+    kyc_status?: string;
+    reason: string;
+  }) =>
+    request<{ user: Record<string, unknown>; initialOtp: string | null; warning?: string | null }>(
+      'POST',
+      '/api/users',
+      { json: payload },
+    ),
+
+  userUpdateProfile: (userId: string, payload: Record<string, string> & { reason: string }) =>
+    request<unknown>('PATCH', `/api/users/${encodeURIComponent(userId)}/profile`, { json: payload }),
+
+  userOverrideKyc: (userId: string, payload: { status: string; remarks?: string; document_id?: string; reason: string }) =>
+    request<unknown>('PUT', `/api/users/${encodeURIComponent(userId)}/kyc`, { json: payload }),
+
   kycQueue: (params: Record<string, string | number | undefined> = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));

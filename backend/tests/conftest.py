@@ -21,6 +21,17 @@ ADMIN_USER = {
 
 CALLS = []  # (method, path, headers, body) — lets tests assert forwarding behaviour
 
+# Clock-relative dates so "today"-dependent fixtures stay valid as days roll over
+# (the gateway computes its own _today() from the wall clock).
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+TODAY = datetime.now(timezone.utc).date().isoformat()
+YESTERDAY = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+THIS_MONTH = datetime.now(timezone.utc).strftime("%Y-%m")
+NOW_ISO = datetime.now(timezone.utc).isoformat(timespec="seconds")
+TWO_DAYS_AGO = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+TEN_DAYS_AGO = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat(timespec="seconds")
+
 
 def ok(payload):
     return httpx.Response(200, json=payload)
@@ -69,6 +80,16 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     if path.startswith("/v1/auth/sessions/") and request.method == "DELETE":
         return ok({"ok": True})
 
+    if path == "/v1/admin/users" and request.method == "POST":
+        if body.get("phone") == "+919000000000":
+            return httpx.Response(409, json={"error": {"code": "DUPLICATE", "message": "phone already registered", "fieldErrors": {}}})
+        return httpx.Response(201, json={
+            "id": "u-new", "uid": "u-new", "name": body.get("name"), "phone": body.get("phone"),
+            "primaryProfile": body.get("primary_role"), "linkedProfiles": body.get("roles"),
+            "state": body.get("state"), "district": body.get("district"),
+            "status": (body.get("status") or "").lower(), "kycStatus": body.get("kyc_status"),
+        })
+
     if path == "/v1/admin/users":
         if auth != "Bearer at-1":
             return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "missing or invalid token", "fieldErrors": {}}})
@@ -91,8 +112,16 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
         uid = path.split("/")[4]
         return ok({"id": uid, "full_name": "Ram Singh", "phone": "+919999999999", "status": "ACTIVE", "is_blocked": False, "kyc_status": "PENDING", "personas": [{"role": "FARMER", "is_active": True}]})
 
+    if path.startswith("/v1/admin/users/") and path.endswith("/profile") and request.method == "PATCH":
+        return ok({"ok": True, "updated": body})
+
+    if path.startswith("/v1/admin/users/") and path.endswith("/kyc") and request.method == "PUT":
+        if body.get("remarks") == "__timeout__":
+            raise httpx.ReadTimeout("simulated upstream notify hang")
+        return ok({"ok": True, "overridden": body})
+
     if path.startswith("/v1/admin/users/") and path.endswith("/kyc"):
-        return ok({"data": [{"docType": "AADHAAR", "status": "PENDING"}], "total": 1})
+        return ok({"kycStatus": "RESUBMISSION_REQUESTED", "data": [{"docType": "AADHAAR", "status": "PENDING"}], "total": 1})
 
     if path.startswith("/v1/admin/users/") and path.endswith("/content/reviews"):
         return ok({"data": [], "total": 0})
@@ -281,11 +310,11 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
         return ok({"data": [
             {"id": "aud-1", "module": "equipment", "action": "equipment.suspend", "targetId": "eq-1",
              "reason": "fake documents", "adminId": "admin-super", "adminEmail": "superadmin@agrovercity.in",
-             "ipAddress": "5.6.7.8", "at": "2026-11-28T06:00:00+00:00",
+             "ipAddress": "5.6.7.8", "at": TWO_DAYS_AGO,
              "previousState": {"docStatus": "verified"}, "newState": {"docStatus": "suspended"}},
             {"id": "aud-2", "module": "gamification", "action": "coin-adjust", "targetId": "u-1",
              "reason": "correction", "adminId": "admin-super", "adminEmail": "superadmin@agrovercity.in",
-             "ipAddress": "5.6.7.8", "createdAt": "2026-11-05T06:00:00+00:00"},
+             "ipAddress": "5.6.7.8", "createdAt": TEN_DAYS_AGO},
         ]})
 
     if path == "/v1/admin/content/news" and request.method == "GET":
@@ -461,8 +490,8 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
 
     if path == "/v1/admin/transport/bookings" and request.method == "GET":
         return ok({"data": [
-            {"id": "tb-1", "userId": "u-1", "transporterId": "u-2", "pickup": "Nagpur", "drop": "Pune", "commodity": "Tomato", "fare": 4500, "status": "delivered", "createdAt": "2026-11-28T06:00:00+00:00", "updatedAt": "2026-11-30T08:00:00+00:00", "startedAt": "2026-11-30T06:00:00+00:00", "deliveredAt": "2026-11-30T14:00:00+00:00", "podPhotos": ["p1"]},
-            {"id": "tb-2", "userId": "u-1", "transporterId": "u-2", "pickup": "Nagpur", "drop": "Indore", "commodity": "Wheat", "fare": 5200, "status": "requested", "createdAt": "2026-11-29T06:00:00+00:00"},
+            {"id": "tb-1", "userId": "u-1", "transporterId": "u-2", "pickup": "Nagpur", "drop": "Pune", "commodity": "Tomato", "fare": 4500, "status": "delivered", "createdAt": f"{TODAY}T05:00:00+00:00", "updatedAt": f"{TODAY}T08:00:00+00:00", "startedAt": f"{TODAY}T06:00:00+00:00", "deliveredAt": f"{TODAY}T14:00:00+00:00", "podPhotos": ["p1"]},
+            {"id": "tb-2", "userId": "u-1", "transporterId": "u-2", "pickup": "Nagpur", "drop": "Indore", "commodity": "Wheat", "fare": 5200, "status": "requested", "createdAt": f"{TODAY}T09:00:00+00:00"},
         ], "total": 2})
 
     if "/ai-scanner/scans/" in path and request.method == "PUT":
@@ -538,8 +567,8 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
 
     if path == "/v1/admin/milk-vendor/bills" and request.method == "GET":
         return ok({"data": [
-            {"id": "mb-1", "billNumber": "MV-1", "clientId": "mc-1", "grossTotalPaisa": 384000, "balancePaisa": 0, "status": "paid", "createdAt": "2026-11-05T06:00:00+00:00"},
-            {"id": "mb-2", "billNumber": "MV-2", "clientId": "mc-1", "grossTotalPaisa": 372000, "balancePaisa": 372000, "status": "shared", "createdAt": "2026-11-25T06:00:00+00:00"},
+            {"id": "mb-1", "billNumber": "MV-1", "clientId": "mc-1", "grossTotalPaisa": 384000, "balancePaisa": 0, "status": "paid", "createdAt": f"{THIS_MONTH}-05T06:00:00+00:00"},
+            {"id": "mb-2", "billNumber": "MV-2", "clientId": "mc-1", "grossTotalPaisa": 372000, "balancePaisa": 372000, "status": "shared", "createdAt": f"{THIS_MONTH}-25T06:00:00+00:00"},
         ], "total": 2})
 
     if path.startswith("/v1/admin/milk-vendor/bills/"):
@@ -557,9 +586,9 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     if path == "/v1/admin/milk-vendor/deliveries" and request.method == "GET":
         date_q = request.url.params.get("date")
         all_rows = [
-            {"id": "md-1", "vendorId": "u-2", "clientId": "mc-1", "deliveryDate": "2026-11-30", "shift": "morning", "quantityMilliLitres": 2000, "fatPercent": 6.5, "snfPercent": 9.0, "status": "delivered", "createdAt": "2026-11-30T03:00:00+00:00"},
-            {"id": "md-2", "vendorId": "u-2", "clientId": "mc-2", "deliveryDate": "2026-11-30", "shift": "evening", "quantityMilliLitres": 0, "status": "skipped", "createdAt": "2026-11-30T10:00:00+00:00"},
-            {"id": "md-3", "vendorId": "u-2", "clientId": "mc-1", "deliveryDate": "2026-11-29", "shift": "morning", "quantityMilliLitres": 2000, "fatPercent": 6.4, "snfPercent": 8.9, "status": "delivered", "corrections": [{"by": "admin"}], "createdAt": "2026-11-29T03:00:00+00:00"},
+            {"id": "md-1", "vendorId": "u-2", "clientId": "mc-1", "deliveryDate": TODAY, "shift": "morning", "quantityMilliLitres": 2000, "fatPercent": 6.5, "snfPercent": 9.0, "status": "delivered", "createdAt": f"{TODAY}T03:00:00+00:00"},
+            {"id": "md-2", "vendorId": "u-2", "clientId": "mc-2", "deliveryDate": TODAY, "shift": "evening", "quantityMilliLitres": 0, "status": "skipped", "createdAt": f"{TODAY}T10:00:00+00:00"},
+            {"id": "md-3", "vendorId": "u-2", "clientId": "mc-1", "deliveryDate": YESTERDAY, "shift": "morning", "quantityMilliLitres": 2000, "fatPercent": 6.4, "snfPercent": 8.9, "status": "delivered", "corrections": [{"by": "admin"}], "createdAt": f"{YESTERDAY}T03:00:00+00:00"},
         ]
         if date_q:
             all_rows = [r for r in all_rows if r["deliveryDate"] == date_q]

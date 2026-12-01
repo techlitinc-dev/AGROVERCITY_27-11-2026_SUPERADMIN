@@ -5,7 +5,7 @@
 
 ## Purpose
 
-The operator's people workspace: find any user, see their complete cross-persona footprint, and clear the KYC queue. The only state-changing actions in this module are **suspend / reactivate**, **MPIN reset**, and **KYC approve / reject** — all audited with a mandatory reason.
+The operator's people workspace: find any user, see their complete cross-persona footprint, create accounts, correct records, and clear the KYC queue. The state-changing actions in this module are **create user**, **edit profile**, **KYC override** (verified / rejected / pending / resubmission requested), **suspend / reactivate**, **MPIN reset**, and **KYC approve / reject** — all audited with a mandatory reason.
 
 ## Page 1 — Users Directory
 
@@ -18,6 +18,9 @@ The operator's people workspace: find any user, see their complete cross-persona
 **Filters**: search (name/mobile) · persona (9 in-scope, multi) · KYC status · suspended · joined date range.
 
 **Detail drawer**: row click → open [User 360°](#page-2--user-360-detail) for that user.
+
+**Admin actions**:
+- **Add User** → form (name, phone, email, persona, state, district, initial account + KYC status) inside the reason-mandatory `AuditModal` flow. The upstream ignores any MPIN at creation, so credentials are bootstrapped with an **initial 6-digit OTP** issued via the admin reset flow — shown once to the operator; the user sets their own MPIN through the standard reset flow. Duplicate-phone conflicts surface the upstream error and are not audited.
 
 **Export**: CSV/JSON of the filtered set (audited).
 
@@ -35,6 +38,8 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
 6. **Ratings & reviews** — given and received (link [05-14](05-common-features/05-14-ratings-and-reviews.md)).
 
 **Admin actions** (each opens `AuditModal`, reason mandatory):
+- **Edit Profile** → prefilled form of the upstream-editable fields (name, phone, email, state, district, address, language, bank account no., IFSC, bank name); only filled fields are sent, empty fields stay unchanged. Audit entry: `profile_updated`.
+- **Override KYC** → set the user's KYC to **verified / rejected / pending / resubmission requested**, optionally scoped to one document, with remarks the user sees. Adds the resubmission state the queue's approve/reject lacks; audit entry: `kyc_override`. The upstream user-notification for resubmissions has no timeout, so the gateway caps the wait, verifies the status change landed, and reports a warning if the notification could not be confirmed.
 - **Suspend** / **Reactivate** — toggles access; suspended users see a block screen in the app.
 - **MPIN reset** — issues a temporary MPIN (shown once to operator, forced change on next login).
 
@@ -60,7 +65,7 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
 
 ## Cross-module rules
 
-- Suspend/reactivate, MPIN reset, and every KYC decision must appear in the [Audit Log](07-audit-log.md) before the UI marks the action complete (optimistic UI allowed only with rollback on failure).
+- Create user, edit profile, KYC override, suspend/reactivate, MPIN reset, and every KYC decision must appear in the [Audit Log](07-audit-log.md) before the UI marks the action complete (optimistic UI allowed only with rollback on failure).
 - The directory's persona filter offers only the 9 in-scope personas.
 
 ## Acceptance criteria
@@ -68,11 +73,14 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
 - [ ] Directory search finds a user by partial mobile within 300 ms on seed data.
 - [ ] 360° shows every feature the user has used, A–Z, with correct counts; deep-links carry the user filter.
 - [ ] Reject without a remark cannot be submitted; approve/reject reflect in the directory's KYC status immediately.
-- [ ] Suspended user cannot log in to the app (verified against backend), and all six action types appear in the Audit Log.
+- [ ] Add User creates the account (persona mapped to the upstream role), shows the initial OTP exactly once, and lists the new user in the directory; duplicate phones surface the upstream error without an audit entry.
+- [ ] Edit Profile changes only the fields the operator filled and rejects a no-change submit.
+- [ ] Override KYC supports verified / rejected / pending / resubmission requested, reflects in the directory immediately, and warns (without failing) when the upstream notification cannot be confirmed.
+- [ ] Suspended user cannot log in to the app (verified against backend), and all eight action types — `user_created`, `profile_updated`, `kyc_override`, `suspend`, `reactivate`, `mpin_reset`, `kyc_approved`, `kyc_rejected` — appear in the Audit Log.
 
 ## Operator notes
 
-Work the KYC queue oldest-first. Use User 360° before any suspension — the page exists so decisions are made on full context, not a single row.
+Work the KYC queue oldest-first. Use User 360° before any suspension — the page exists so decisions are made on full context, not a single row. Prefer **resubmission requested** over a plain reject when the fix is easy for the user (blurry photo, mismatched name) — it keeps them in the funnel and tells them exactly what to fix.
 
 ## Traceability
 

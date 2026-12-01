@@ -1,6 +1,7 @@
 """Module 07 — Audit Log tests: merge, filters, KPIs, export-of-exports."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 AUTH = {"Authorization": "Bearer at-1"}
 
@@ -9,12 +10,13 @@ def _seed_audit(tmp_path, monkeypatch):
     import app.audit as audit_module
 
     audit_file = tmp_path / "audit.jsonl"
+    now = datetime.now(timezone.utc)
     rows = [
-        {"ts": "2026-11-30T06:00:00+00:00", "operator": "superadmin", "module": "ops/ads",
+        {"ts": now.isoformat(timespec="seconds"), "operator": "superadmin", "module": "ops/ads",
          "target": "ad-1", "action": "POST /v1/admin/ads/ad-1/pause", "reason": "policy", "ip": "1.2.3.4"},
-        {"ts": "2026-11-29T06:00:00+00:00", "operator": "superadmin", "module": "reports",
+        {"ts": (now - timedelta(days=2)).isoformat(timespec="seconds"), "operator": "superadmin", "module": "reports",
          "target": "common/coins-rewards", "action": "export_csv", "reason": "monthly report", "ip": "1.2.3.4"},
-        {"ts": "2026-11-02T06:00:00+00:00", "operator": "superadmin", "module": "ops/ads",
+        {"ts": (now - timedelta(days=10)).isoformat(timespec="seconds"), "operator": "superadmin", "module": "ops/ads",
          "target": "ad-2", "action": "attempted POST /v1/admin/ads/ad-2/pause", "reason": "upstream returned 409", "ip": "1.2.3.4"},
     ]
     audit_file.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
