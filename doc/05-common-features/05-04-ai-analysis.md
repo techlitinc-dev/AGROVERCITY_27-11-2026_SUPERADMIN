@@ -21,6 +21,8 @@ Run id · timestamp · user (name+persona) · analysis type · input summary · 
 
 **Persona filter (mandatory, 9 in-scope, multi)** · analysis type · language · status · feedback · date range · search input text.
 
+> Implementation note: the upstream run log is anonymized (no user id), so the persona filter is inert on this view by design.
+
 ## Detail drawer
 
 Full input (prompt/form data), full AI output, model/version tag, latency, user feedback.

@@ -142,7 +142,6 @@ export default function KycQueuePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">KYC Queue</h1>
-          <p className="text-sm text-slate-500">Oldest submission first — fairness. Click a row to review.</p>
         </div>
         <ExportMenu getPayload={exportQueue} disabled={loading} />
       </div>

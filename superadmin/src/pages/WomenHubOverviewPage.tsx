@@ -27,10 +27,6 @@ export default function WomenHubOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Women Hub</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Women Hub</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the three persona-specific feature views with full
-          management permissions (list, add, edit, delete — all audited).
-        </p>
       </div>
 
       {error && (

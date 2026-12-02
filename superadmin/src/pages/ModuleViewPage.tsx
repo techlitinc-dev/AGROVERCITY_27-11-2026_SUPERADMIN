@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
@@ -119,7 +119,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   );
 
   const [filters, setFilters] = useState<Record<string, string>>({});
+  // Multi-select persona filter: all 9 selected (or none) = no filtering.
   const [personaSel, setPersonaSel] = useState<Set<string>>(new Set(PERSONAS.map((p) => p.key)));
+  const [personaOpen, setPersonaOpen] = useState(false);
+  const personaBoxRef = useRef<HTMLDivElement>(null);
+  const [, setSearchParams] = useSearchParams();
   const [data, setData] = useState<VyapariViewData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,11 +150,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     setActiveTab(config?.tabs?.[0]?.key ?? '');
     // Honour deep links: ?personas=a,b pre-selects those personas.
     const qp = new URLSearchParams(window.location.search).get('personas');
-    if (qp) {
-      setPersonaSel(new Set(qp.split(',').filter(Boolean)));
-    } else {
-      setPersonaSel(new Set(PERSONAS.map((p) => p.key)));
-    }
+    setPersonaSel(qp ? new Set(qp.split(',').filter(Boolean)) : new Set(PERSONAS.map((p) => p.key)));
   }, [view, config]);
 
   useEffect(() => {
@@ -159,6 +159,35 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     const timer = setInterval(() => void load(), config.liveMs);
     return () => clearInterval(timer);
   }, [load, config]);
+
+  // Close the persona dropdown on any click outside of it.
+  useEffect(() => {
+    if (!personaOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (personaBoxRef.current && !personaBoxRef.current.contains(e.target as Node)) {
+        setPersonaOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, [personaOpen]);
+
+  // Multi-select dropdown: keep the choice in the URL so views stay shareable.
+  const togglePersona = (key: string) => {
+    const next = new Set(personaSel);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setPersonaSel(next);
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        if (next.size === 0 || next.size === PERSONAS.length) p.delete('personas');
+        else p.set('personas', [...next].join(','));
+        return p;
+      },
+      { replace: true },
+    );
+  };
 
   if (!config) {
     return (
@@ -218,7 +247,6 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             <Link to={basePath} className="hover:underline">{personaLabel}</Link> / feature view
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
-          <p className="text-sm text-slate-500">{config.description}</p>
         </div>
         <div className="flex gap-2">
           {createActions.map((a) => (
@@ -244,30 +272,43 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
         {config.filters.some((f) => f.param === 'personas') && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Personas:</span>
-            {PERSONAS.map((p) => {
-              const on = personaSel.has(p.key);
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() =>
-                    setPersonaSel((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(p.key)) next.delete(p.key);
-                      else next.add(p.key);
-                      return next;
-                    })
-                  }
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                    on ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
+          <div className="relative" ref={personaBoxRef}>
+            <button
+              type="button"
+              onClick={() => setPersonaOpen((o) => !o)}
+              className="input-field flex !w-52 items-center justify-between gap-2 text-left"
+              aria-haspopup="listbox"
+              aria-expanded={personaOpen}
+            >
+              <span className="truncate">
+                {personaSel.size === 0 || personaSel.size === PERSONAS.length
+                  ? 'Personas: all'
+                  : `Personas: ${personaSel.size} selected`}
+              </span>
+              <span className={`text-slate-400 transition-transform ${personaOpen ? 'rotate-180' : ''}`}>▾</span>
+            </button>
+            {personaOpen && (
+              <div
+                className="absolute left-0 z-30 mt-1 max-h-72 w-60 overflow-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                role="listbox"
+                aria-multiselectable="true"
+              >
+                {PERSONAS.map((p) => (
+                  <label
+                    key={p.key}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-emerald-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={personaSel.has(p.key)}
+                      onChange={() => togglePersona(p.key)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    {p.label}
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {config.filters.filter((f) => f.param !== 'personas').map((f) => (

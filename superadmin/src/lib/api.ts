@@ -213,6 +213,35 @@ export const api = {
   userResetMpin: (userId: string, reason: string) =>
     request<{ tempMpin?: string }>('POST', `/api/users/${encodeURIComponent(userId)}/reset-mpin`, { json: { reason } }),
 
+  userActivities: (userId: string, page = 1) =>
+    request<{ activities?: UserActivityEntry[]; total?: number }>(
+      'GET',
+      `/api/users/${encodeURIComponent(userId)}/activities?page=${page}&limit=20`,
+    ),
+
+  userLogins: (userId: string, page = 1) =>
+    request<{ logins?: UserLoginEntry[]; total?: number }>(
+      'GET',
+      `/api/users/${encodeURIComponent(userId)}/logins?page=${page}&limit=20`,
+    ),
+
+  userSessions: (userId: string) =>
+    request<{ sessions?: UserSessionEntry[]; fcmTokens?: string[] }>(
+      'GET',
+      `/api/users/${encodeURIComponent(userId)}/sessions`,
+    ),
+
+  userAuditTrail: (userId: string, page = 1) =>
+    request<{ auditTrail?: UserAuditEntry[]; total?: number }>(
+      'GET',
+      `/api/users/${encodeURIComponent(userId)}/audit-trail?page=${page}&limit=20`,
+    ),
+
+  userRevokeSessions: (userId: string, reason: string, sessionId = 'all') =>
+    request<unknown>('POST', `/api/users/${encodeURIComponent(userId)}/sessions/revoke`, {
+      json: { reason, session_id: sessionId },
+    }),
+
   userCreate: (payload: {
     name: string;
     phone: string;
@@ -324,6 +353,46 @@ export interface UserActivitySummary {
   productsCount?: number;
   uploadsCount?: number;
   [key: string]: unknown;
+}
+
+/* Per-user activity / login / session / audit-trail entries (upstream shapes) */
+
+export interface UserActivityEntry {
+  id: string;
+  timestamp: string;
+  eventType: string;
+  category?: string;
+  resource?: string;
+  ipAddress?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface UserLoginEntry {
+  id: string;
+  timestamp: string;
+  ipAddress?: string;
+  userAgent?: string;
+  geoLocation?: string;
+  device?: string;
+  authMethod?: string;
+  status?: string;
+}
+
+export interface UserSessionEntry {
+  sessionId: string;
+  device?: string;
+  ipAddress?: string;
+  lastActive?: string;
+  isCurrent?: boolean;
+}
+
+export interface UserAuditEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  adminName?: string;
+  reason?: string;
+  ipAddress?: string;
 }
 
 export interface KycDoc {

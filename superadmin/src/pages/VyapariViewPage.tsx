@@ -253,7 +253,6 @@ export default function VyapariViewPage() {
             <Link to="/personas/agri-vyapari" className="hover:underline">Agri Vyapari</Link> / feature view
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
-          <p className="text-sm text-slate-500">{config.description}</p>
         </div>
         <div className="flex gap-2">
           {createActions.map((a) => (

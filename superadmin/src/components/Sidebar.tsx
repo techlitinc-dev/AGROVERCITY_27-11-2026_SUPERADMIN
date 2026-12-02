@@ -92,7 +92,9 @@ function NavDropdown({
   icon: keyof typeof I;
   activePaths: string[];
   defaultOpen?: boolean;
-  children: (renderItem: (to: string, label: React.ReactNode, iconKind?: keyof typeof I) => React.ReactNode) => React.ReactNode;
+  children: (
+    renderItem: (to: string, label: React.ReactNode, iconKind?: keyof typeof I, excludePaths?: string[]) => React.ReactNode,
+  ) => React.ReactNode;
 }) {
   const location = useLocation();
   const inside = activePaths.some((base) => location.pathname === base || location.pathname.startsWith(`${base}/`));
@@ -118,8 +120,18 @@ function NavDropdown({
       </button>
       {open && (
         <div className="ml-4 space-y-1 border-l-2 border-slate-100 pl-2">
-          {children((to, label, iconKind) => (
-            <NavLink to={to} className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}>
+          {children((to, label, iconKind, excludePaths) => (
+            <NavLink
+              to={to}
+              className={({ isActive }) => {
+                // Sibling shortcuts nested under this path (e.g. /ops/approvals
+                // under /ops) own their highlight — suppress this link's there.
+                const excluded = excludePaths?.some(
+                  (p) => location.pathname === p || location.pathname.startsWith(`${p}/`),
+                );
+                return `${itemBase} ${isActive && !excluded ? itemActive : itemIdle}`;
+              }}
+            >
               {iconKind ? <Icon kind={iconKind} className="h-4 w-4 flex-shrink-0 opacity-70" /> : null}
               <span className="truncate">{label}</span>
             </NavLink>
@@ -192,7 +204,7 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
                 {item('/users', 'Users & KYC', 'shield')}
                 {item('/kyc', 'KYC Queue', 'doc')}
                 {item('/ops/approvals', 'Approvals', 'shield')}
-                {item('/ops', 'Operations', 'layers')}
+                {item('/ops', 'Operations', 'layers', ['/ops/approvals'])}
                 {item('/reports', 'Reports', 'doc')}
                 {item('/audit', 'Audit Log', 'shield')}
               </>

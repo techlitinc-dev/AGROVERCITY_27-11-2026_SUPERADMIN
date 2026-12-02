@@ -30,10 +30,6 @@ export default function EquipmentOwnerOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Equipment Owner</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Equipment Owner</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the four persona-specific feature views with full
-          operational permissions (list, add, edit, approve/reject, force-cancel).
-        </p>
       </div>
 
       {error && (

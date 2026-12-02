@@ -23,6 +23,10 @@ start() {
   echo "$name started (pid $(cat "$pidfile")) — log: logs/$name.log"
 }
 
+# Prune hashed bundles older than 7 days — rebuilds keep old bundles so stale
+# tabs keep working (vite emptyOutDir=false), so dist/assets grows without this.
+find "$ROOT/superadmin/dist/assets" -type f -mtime +7 -delete 2>/dev/null || true
+
 # Continuous frontend builder FIRST: rebuilds dist/ whenever web app sources
 # change. It must be up (and its initial build finished) before we serve, so a
 # request never lands in the window where dist/ is being rewritten.

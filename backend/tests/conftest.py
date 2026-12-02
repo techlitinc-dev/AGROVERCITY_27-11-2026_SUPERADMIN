@@ -112,6 +112,33 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
         uid = path.split("/")[4]
         return ok({"id": uid, "full_name": "Ram Singh", "phone": "+919999999999", "status": "ACTIVE", "is_blocked": False, "kyc_status": "PENDING", "personas": [{"role": "FARMER", "is_active": True}]})
 
+    if path.startswith("/v1/admin/users/") and path.endswith("/activities") and request.method == "GET":
+        return ok({"activities": [
+            {"id": "act-1", "timestamp": "2026-11-29T06:00:00+00:00", "eventType": "LOGIN_SUCCESS", "category": "auth", "resource": "auth_service", "ipAddress": "203.0.113.10", "payload": {"method": "mpin", "platform": "android"}},
+            {"id": "act-2", "timestamp": "2026-11-28T06:00:00+00:00", "eventType": "ORDER_PLACED", "category": "marketplace", "resource": "orders", "ipAddress": "203.0.113.10", "payload": {"orderId": "mo-1"}},
+        ], "total": 2, "page": 1, "limit": 20})
+
+    if path.startswith("/v1/admin/users/") and path.endswith("/logins") and request.method == "GET":
+        return ok({"logins": [
+            {"id": "log-1", "timestamp": "2026-11-29T06:00:00+00:00", "ipAddress": "203.0.113.10", "userAgent": "Mozilla/5.0 (Linux; Android 14)", "geoLocation": "Pune, Maharashtra, IN", "device": "Android Smartphone", "authMethod": "MPIN", "status": "SUCCESS"},
+            {"id": "log-2", "timestamp": "2026-11-20T06:00:00+00:00", "ipAddress": "198.51.100.7", "userAgent": "Mozilla/5.0 (Windows NT 10.0)", "geoLocation": "Mumbai, Maharashtra, IN", "device": "Windows PC", "authMethod": "OTP", "status": "FAILED"},
+        ], "total": 2, "page": 1, "limit": 20})
+
+    if path.startswith("/v1/admin/users/") and path.endswith("/sessions/revoke") and request.method == "POST":
+        return ok({"success": True, "revoked": body.get("session_id", "all")})
+
+    if path.startswith("/v1/admin/users/") and path.endswith("/sessions") and request.method == "GET":
+        uid = path.split("/")[4]
+        return ok({"userId": uid, "sessions": [
+            {"sessionId": "sess-1", "device": "Android Smartphone", "ipAddress": "203.0.113.10", "lastActive": "2026-11-29T06:00:00+00:00", "isCurrent": True},
+            {"sessionId": "sess-2", "device": "Windows PC", "ipAddress": "198.51.100.7", "lastActive": "2026-11-20T06:00:00+00:00", "isCurrent": False},
+        ], "fcmTokens": ["fcm-1"]})
+
+    if path.startswith("/v1/admin/users/") and path.endswith("/audit-trail") and request.method == "GET":
+        return ok({"auditTrail": [
+            {"id": "aud-1", "timestamp": "2026-11-27T06:00:00+00:00", "action": "kyc_override", "adminName": "Super Admin Root", "reason": "documents verified", "ipAddress": "65.20.92.22"},
+        ], "total": 1, "page": 1, "limit": 20})
+
     if path.startswith("/v1/admin/users/") and path.endswith("/profile") and request.method == "PATCH":
         return ok({"ok": True, "updated": body})
 

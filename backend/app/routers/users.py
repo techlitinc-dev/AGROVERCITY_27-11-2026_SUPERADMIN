@@ -133,6 +133,65 @@ async def user_detail(user_id: str, request: Request):
     return {"userId": user_id, **dict(sections)}
 
 
+USER_PAGE_PARAMS = ("page", "limit", "pageSize")
+
+
+@router.get("/users/{user_id}/activities")
+async def user_activities(user_id: str, request: Request):
+    """Itemized per-user activity log — every event, paginated upstream."""
+    params = {k: v for k, v in request.query_params.items() if k in USER_PAGE_PARAMS}
+    return await _proxy(request, "GET", f"/v1/admin/users/{user_id}/activities", params=params or None)
+
+
+@router.get("/users/{user_id}/logins")
+async def user_logins(user_id: str, request: Request):
+    """Login history — one entry per login with device, IP, geo, method, status.
+    Real data only: empty until the upstream records login history (no
+    fabricated entries)."""
+    params = {k: v for k, v in request.query_params.items() if k in USER_PAGE_PARAMS}
+    return await _proxy(request, "GET", f"/v1/admin/users/{user_id}/logins", params=params or None)
+
+
+@router.get("/users/{user_id}/sessions")
+async def user_sessions(user_id: str, request: Request):
+    """Live sessions for the user (device, IP, last-active, current flag).
+    Real data only: empty until the upstream exposes a session registry."""
+    return await _proxy(request, "GET", f"/v1/admin/users/{user_id}/sessions")
+
+
+@router.get("/users/{user_id}/audit-trail")
+async def user_audit_trail(user_id: str, request: Request):
+    """Admin actions recorded upstream against this user, paginated."""
+    params = {k: v for k, v in request.query_params.items() if k in USER_PAGE_PARAMS}
+    return await _proxy(request, "GET", f"/v1/admin/users/{user_id}/audit-trail", params=params or None)
+
+
+class SessionsRevokeIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+    session_id: str = Field(default="all", max_length=120)  # "all" or one session id
+
+
+@router.post("/users/{user_id}/sessions/revoke")
+async def revoke_user_sessions(user_id: str, request: Request, payload: SessionsRevokeIn):
+    """Force-logout the user's sessions ('all' or a single session id).
+    Reason mandatory — forwarded upstream and recorded locally."""
+    reason = payload.reason.strip()
+    resp = await _proxy(
+        request, "POST", f"/v1/admin/users/{user_id}/sessions/revoke",
+        json_body={"session_id": payload.session_id},
+        extra_headers={"X-Audit-Reason": reason},
+    )
+    if resp.status_code < 400:
+        audit.record(
+            module="users",
+            target=user_id,
+            action="sessions_revoked",
+            reason=f"{reason} (session: {payload.session_id})",
+            ip=_client_ip(request),
+        )
+    return resp
+
+
 class StatusActionIn(BaseModel):
     action: str = Field(pattern="^(suspend|reactivate)$")
     reason: str = Field(min_length=3, max_length=500)

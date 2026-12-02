@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { useNavigate, useParams } from 'react-router-dom';
 import Modal from '../components/Modal';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
-import { api, ApiClientError } from '../lib/api';
+import {
+  api,
+  ApiClientError,
+  type UserActivityEntry,
+  type UserAuditEntry,
+  type UserLoginEntry,
+  type UserSessionEntry,
+} from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
 const PERSONA_LABELS: Record<string, string> = {
@@ -22,6 +29,240 @@ function Section({ title, children, error }: { title: string; children: ReactNod
       <h2 className="mb-3 text-sm font-bold text-slate-900">{title}</h2>
       {error ? <p className="text-xs text-red-600">{error}</p> : children}
     </section>
+  );
+}
+
+const fmtDateTime = (v?: string): string => {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+const PAGE_SIZE = 20;
+
+/** One paginated upstream collection (20/page, Prev/Next) — list only, no card chrome. */
+function PagedList<T extends { id?: string }>({
+  fetchPage,
+  renderItem,
+  emptyText,
+}: {
+  fetchPage: (page: number) => Promise<{ items: T[]; total: number }>;
+  renderItem: (item: T) => ReactNode;
+  emptyText: string;
+}) {
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<T[]>([]);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetchPage(page)
+      .then((res) => {
+        if (cancelled) return;
+        setItems(res.items);
+        setTotal(res.total);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiClientError ? err.message : 'Could not load.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, fetchPage]);
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return (
+    <div>
+      {error ? (
+        <p className="text-xs text-red-600">{error}</p>
+      ) : loading && items.length === 0 ? (
+        <p className="text-xs text-slate-400">Loading…</p>
+      ) : items.length === 0 ? (
+        <p className="text-xs text-slate-400">{emptyText}</p>
+      ) : (
+        <ul className={`space-y-2 ${loading ? 'opacity-60' : ''}`}>
+          {items.map((item, i) => (
+            <li key={item.id ?? i}>{renderItem(item)}</li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+        <span>{total > 0 ? `${fmtNum(total)} entr${total === 1 ? 'y' : 'ies'}` : ''}</span>
+        {pages > 1 && (
+          <span className="flex items-center gap-2 text-slate-500">
+            <button type="button" className="btn-ghost !px-2.5 !py-1" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+              ← Prev
+            </button>
+            <span>{page} / {pages}</span>
+            <button type="button" className="btn-ghost !px-2.5 !py-1" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+              Next →
+            </button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const ACTIVITY_TABS = [
+  { key: 'logins', label: 'Login activity' },
+  { key: 'activity', label: 'Activity log' },
+  { key: 'sessions', label: 'Active sessions' },
+  { key: 'admin', label: 'Admin actions' },
+] as const;
+
+type ActivityTab = (typeof ACTIVITY_TABS)[number]['key'];
+
+/** Tabbed per-user activity viewer behind the "User Activity" button. */
+function UserActivityModal({
+  userName,
+  fetchLogins,
+  fetchActivities,
+  fetchAuditTrail,
+  sessions,
+  onRevoke,
+  onClose,
+}: {
+  userName: string;
+  fetchLogins: (page: number) => Promise<{ items: UserLoginEntry[]; total: number }>;
+  fetchActivities: (page: number) => Promise<{ items: UserActivityEntry[]; total: number }>;
+  fetchAuditTrail: (page: number) => Promise<{ items: UserAuditEntry[]; total: number }>;
+  sessions: { items: UserSessionEntry[]; error: string | null };
+  onRevoke: (target: string) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<ActivityTab>('logins');
+
+  return (
+    <Modal title={`User activity — ${userName}`} onClose={onClose} wide>
+      <div className="mb-3 flex flex-wrap gap-1 border-b border-slate-200">
+        {ACTIVITY_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`rounded-t-lg px-3 py-1.5 text-xs font-bold transition ${
+              tab === t.key ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="max-h-96 overflow-y-auto pr-1">
+        {tab === 'logins' && (
+          <PagedList
+            fetchPage={fetchLogins}
+            emptyText="No logins recorded yet."
+            renderItem={(l: UserLoginEntry) => (
+              <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700">{l.device ?? 'Unknown device'}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      String(l.status).toUpperCase() === 'SUCCESS'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-red-100 text-red-700'
+                    }`}
+                  >
+                    {l.status ?? '—'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-slate-500">
+                  {fmtDateTime(l.timestamp)} · IP {l.ipAddress ?? '—'}
+                  {l.geoLocation ? ` · ${l.geoLocation}` : ''}
+                  {l.authMethod ? ` · ${l.authMethod}` : ''}
+                </p>
+              </div>
+            )}
+          />
+        )}
+        {tab === 'activity' && (
+          <PagedList
+            fetchPage={fetchActivities}
+            emptyText="No activity recorded yet."
+            renderItem={(a: UserActivityEntry) => (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                <div>
+                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700">
+                    {a.eventType}
+                  </span>
+                  <span className="ml-2 text-slate-500">{[a.category, a.resource].filter(Boolean).join(' · ')}</span>
+                </div>
+                <span className="text-slate-500">
+                  {fmtDateTime(a.timestamp)}
+                  {a.ipAddress ? ` · IP ${a.ipAddress}` : ''}
+                </span>
+              </div>
+            )}
+          />
+        )}
+        {tab === 'sessions' &&
+          (sessions.error ? (
+            <p className="text-xs text-red-600">{sessions.error}</p>
+          ) : sessions.items.length === 0 ? (
+            <p className="text-xs text-slate-400">No active sessions.</p>
+          ) : (
+            <>
+              <div className="mb-2 flex justify-end">
+                <button type="button" onClick={() => onRevoke('all')} className="btn-danger !px-3 !py-1 text-[11px]">
+                  Revoke all
+                </button>
+              </div>
+              <ul className="space-y-2">
+                {sessions.items.map((s) => (
+                  <li key={s.sessionId} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-700">
+                        {s.device ?? 'Unknown device'}
+                        {s.isCurrent && (
+                          <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                            current
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-slate-500">
+                        IP {s.ipAddress ?? '—'} · last active {fmtDateTime(s.lastActive)}
+                      </p>
+                    </div>
+                    {!s.isCurrent && (
+                      <button type="button" onClick={() => onRevoke(s.sessionId)} className="btn-ghost !px-2.5 !py-1 text-[11px]">
+                        Revoke
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+        {tab === 'admin' && (
+          <PagedList
+            fetchPage={fetchAuditTrail}
+            emptyText="No admin actions recorded against this user."
+            renderItem={(t: UserAuditEntry) => (
+              <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700">{t.action}</span>
+                  <span className="text-slate-400">{fmtDateTime(t.timestamp)}</span>
+                </div>
+                <p className="mt-0.5 text-slate-500">
+                  {t.adminName ?? 'admin'}
+                  {t.reason ? ` — ${t.reason}` : ''}
+                </p>
+              </div>
+            )}
+          />
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -292,6 +533,9 @@ export default function UserDetailPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [action, setAction] = useState<'suspend' | 'reactivate' | 'mpin' | 'edit-profile' | 'override-kyc' | null>(null);
   const [tempMpin, setTempMpin] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<{ items: UserSessionEntry[]; error: string | null }>({ items: [], error: null });
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null); // 'all' or one session id
+  const [activityOpen, setActivityOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -305,6 +549,45 @@ export default function UserDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadSessions = useCallback(async () => {
+    try {
+      const res = await api.userSessions(userId);
+      setSessions({ items: res.sessions ?? [], error: null });
+    } catch (err) {
+      setSessions({ items: [], error: err instanceof ApiClientError ? err.message : 'Could not load sessions.' });
+    }
+  }, [userId]);
+
+  // Sessions load lazily when the activity modal opens.
+  const openActivity = () => {
+    setActivityOpen(true);
+    void loadSessions();
+  };
+
+  const fetchLogins = useCallback(
+    async (page: number) => {
+      const res = await api.userLogins(userId, page);
+      return { items: res.logins ?? [], total: res.total ?? 0 };
+    },
+    [userId],
+  );
+
+  const fetchActivities = useCallback(
+    async (page: number) => {
+      const res = await api.userActivities(userId, page);
+      return { items: res.activities ?? [], total: res.total ?? 0 };
+    },
+    [userId],
+  );
+
+  const fetchAuditTrail = useCallback(
+    async (page: number) => {
+      const res = await api.userAuditTrail(userId, page);
+      return { items: res.auditTrail ?? [], total: res.total ?? 0 };
+    },
+    [userId],
+  );
 
   const profile = bundle?.profile.data;
   const activity = bundle?.activity.data;
@@ -327,6 +610,16 @@ export default function UserDetailPage() {
       return null;
     } catch (err) {
       return err instanceof ApiClientError ? err.message : 'MPIN reset failed.';
+    }
+  };
+
+  const doRevokeSessions = async (reason: string): Promise<string | null> => {
+    try {
+      await api.userRevokeSessions(userId, reason, revokeTarget ?? 'all');
+      await loadSessions();
+      return null;
+    } catch (err) {
+      return err instanceof ApiClientError ? err.message : 'Revoke failed.';
     }
   };
 
@@ -369,7 +662,6 @@ export default function UserDetailPage() {
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
               User 360° <span className="text-sm font-semibold text-slate-400">/ {profile?.full_name ?? userId}</span>
             </h1>
-            <p className="text-sm text-slate-500">Complete cross-persona footprint — read-only context for decisions.</p>
           </div>
         </div>
         <ExportMenu getPayload={exportBundle} disabled={!bundle} />
@@ -415,6 +707,9 @@ export default function UserDetailPage() {
               )}
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
+              <button type="button" onClick={openActivity} className="btn-ghost">
+                User Activity
+              </button>
               <button type="button" onClick={() => setAction('edit-profile')} className="btn-ghost">
                 Edit Profile
               </button>
@@ -489,6 +784,18 @@ export default function UserDetailPage() {
         </Section>
       </div>
 
+      {activityOpen && (
+        <UserActivityModal
+          userName={profile?.full_name ?? userId}
+          fetchLogins={fetchLogins}
+          fetchActivities={fetchActivities}
+          fetchAuditTrail={fetchAuditTrail}
+          sessions={sessions}
+          onRevoke={(target) => setRevokeTarget(target)}
+          onClose={() => setActivityOpen(false)}
+        />
+      )}
+
       {action === 'suspend' && (
         <ReasonActionModal title="Suspend user" cta="Suspend" onConfirm={doStatus} onClose={() => setAction(null)} />
       )}
@@ -497,6 +804,14 @@ export default function UserDetailPage() {
       )}
       {action === 'mpin' && (
         <ReasonActionModal title="Reset MPIN" cta="Reset MPIN" onConfirm={doMpinReset} onClose={() => setAction(null)} />
+      )}
+      {revokeTarget && (
+        <ReasonActionModal
+          title={revokeTarget === 'all' ? 'Revoke all sessions' : 'Revoke session'}
+          cta="Revoke"
+          onConfirm={doRevokeSessions}
+          onClose={() => setRevokeTarget(null)}
+        />
       )}
       {action === 'edit-profile' && profile && (
         <EditProfileModal

@@ -24,7 +24,7 @@
 
 | Slot | Item | Behaviour |
 |------|------|-----------|
-| 1 | **Agrovercity Superadmin** (logo) | Click → Dashboard |
+| 1 | **Agrovercity** (logo) | Click → Dashboard |
 | 2 | **Dashboard** | Global KPI wall (Module 2) |
 | 3 | **Personas ▾** | Dropdown listing the 9 selected personas A–Z (see 2.2) |
 | 4 | **Common Features ▾** | Dropdown of the 16 shared features (Module 5) |

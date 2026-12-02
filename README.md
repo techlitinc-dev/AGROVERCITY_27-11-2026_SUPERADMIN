@@ -6,7 +6,11 @@ Spec: [`superadmin_modules.md`](superadmin_modules.md) · Build instructions per
 ## Status
 
 - **Module 01 — Admin Auth & Profile**: implemented (backend gateway + React SPA).
-- Modules 02–07: pending, in the build order of `doc/README.md` §8.
+- **Module 02 — Dashboard (Global KPIs)**: implemented.
+- **Module 03 — Users & KYC**: implemented — directory, User 360° (incl. per-user activity log, login history with device/IP, active sessions with audited revoke), KYC queue.
+- **Module 04 — Personas**: module pages implemented for the 9 in-scope personas.
+- **Module 05 — Common Features**: all 16 cross-persona views implemented, with the multi-select persona filter (9 in-scope, A–Z) applied across rows and KPIs.
+- **Module 06 — Reports & Exports** and **Module 07 — Audit Log**: implemented.
 
 ## Repo layout
 
@@ -30,6 +34,8 @@ cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/uvicorn app.main:app --port 8010
+# Gateway Swagger UI: http://localhost:8010/docs (in production the same app
+# serves it on the public port: http://<host>:5272/docs)
 
 # 2. Frontend dev server (superadmin app on :5273, proxies /api → http://localhost:8010)
 #    (5173 is reserved for the main Agrovercity web app)
@@ -43,6 +49,13 @@ cd backend && .venv/bin/python -m pytest tests
 
 Production mode: `cd superadmin && npm run build`, then the gateway serves the SPA
 from `superadmin/dist` on the same origin (no CORS issues).
+
+**Deploys & caching**: the app shell is served `no-store`; bundles are content-hashed.
+Rebuilds keep previous bundles (Vite `emptyOutDir: false`) so browser tabs holding the
+older shell keep working after a deploy — tabs auto-reload onto the new bundle within
+~45s, and a self-healing watchdog in `index.html` force-reloads once if a bundle ever
+404s (no more "clear site data" after updates). Missing hashed assets fail fast (404 in
+≤2s) instead of hanging. `scripts/start.sh` prunes bundles older than 7 days.
 
 ## Operator login (dev)
 

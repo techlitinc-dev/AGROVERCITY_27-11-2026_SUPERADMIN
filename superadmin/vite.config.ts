@@ -14,5 +14,9 @@ export default defineConfig({
       '/api': { target: 'http://localhost:8010', changeOrigin: true },
     },
   },
-  build: { outDir: 'dist' },
+  // Keep previous hashed bundles across rebuilds (emptyOutDir: false) so
+  // browser tabs holding the older shell keep working after a deploy; the
+  // in-app auto-reload then moves them to the new bundle. scripts/start.sh
+  // prunes bundles older than 7 days so dist/ doesn't grow unbounded.
+  build: { outDir: 'dist', emptyOutDir: false },
 });

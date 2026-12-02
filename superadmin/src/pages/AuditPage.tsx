@@ -207,10 +207,6 @@ export default function AuditPage() {
     <div className="animate-fade-in space-y-4">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Audit Log</h1>
-        <p className="text-sm text-slate-500">
-          The platform's memory — every admin action with its mandatory reason. Immutable and append-only:
-          no edit, no delete. Investigating "who did what"? Start from the target record's data view.
-        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">

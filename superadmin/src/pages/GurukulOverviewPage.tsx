@@ -27,10 +27,6 @@ export default function GurukulOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Gurukul Instructor</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Gurukul Instructor</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the three persona-specific feature views with full
-          course-management permissions (list, add, edit, approve/reject, suspend, delete).
-        </p>
       </div>
 
       {error && (

@@ -444,9 +444,6 @@ export default function DashboardPage() {
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               Namaste, {user?.name ?? 'operator'}
             </h1>
-            <p className="max-w-xl text-xs text-emerald-100/90 sm:text-sm">
-              Global KPIs — how is the platform doing today? Read-only; drill-downs open the owning module.
-            </p>
           </div>
           <div className="flex items-center gap-3 text-xs text-emerald-100/80">
             {lastUpdated && <span>Updated {lastUpdated.toLocaleTimeString()} · auto-refresh 60s</span>}

@@ -32,7 +32,7 @@ function Hamburger({ onClick }: { onClick: () => void }) {
 }
 
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarPref);
@@ -97,14 +97,11 @@ export default function AppLayout() {
           <NavLink to="/" className="flex min-w-0 items-center gap-2.5">
             <img src="/app_logo.png" alt="Agrovercity" className="h-9 w-9 rounded-lg ring-1 ring-emerald-600/20" />
             <span className="truncate text-base font-extrabold tracking-tight text-slate-900">
-              Agrovercity <span className="font-bold text-emerald-700">Superadmin</span>
+              Agrovercity
             </span>
           </NavLink>
 
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-900 ring-1 ring-emerald-200/80 md:inline">
-              {user?.name ?? user?.phone ?? ''}
-            </span>
             <button type="button" onClick={() => void onLogout()} className="btn-ghost !py-1.5">
               Logout
             </button>

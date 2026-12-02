@@ -26,9 +26,6 @@ export default function PersonaOpsHome() {
           <Link to="/ops" className="hover:underline">Operations</Link> / persona
         </p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{persona.label}</h1>
-        <p className="text-sm text-slate-500">
-          Operational control for the {persona.label} persona — every action is recorded in the audit log.
-        </p>
       </div>
 
       {mine.length === 0 ? (

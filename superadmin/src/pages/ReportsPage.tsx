@@ -280,10 +280,6 @@ export default function ReportsPage() {
     <div className="animate-fade-in space-y-4">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Reports &amp; Exports</h1>
-        <p className="text-sm text-slate-500">
-          One export engine for the whole superadmin — pick a source, constrain, preview, export.
-          Every export is audited with a mandatory reason and runs as an async job.
-        </p>
       </div>
 
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">{error}</p>}

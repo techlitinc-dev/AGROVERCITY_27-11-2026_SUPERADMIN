@@ -27,10 +27,6 @@ export default function FarmLandlordOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Farm Landlord</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Farm Landlord</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the three persona-specific feature views with full
-          operational permissions (list, add, edit, approve/reject, delete).
-        </p>
       </div>
 
       {error && (

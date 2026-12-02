@@ -32,10 +32,6 @@ export default function MilkVendorOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Milk Vendor</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Milk Vendor (Doodhwala)</h1>
-        <p className="text-sm text-slate-500">
-          Billing-centric module — read surfaces for all billing data, with audited corrections only
-          (billing amounts are never fabricated from superadmin).
-        </p>
       </div>
 
       {error && (

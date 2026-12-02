@@ -311,3 +311,63 @@ def test_ams_shows_only_seller_profiles(client):
     assert r.status_code == 200
     # mocked user list has farmer + broker only → no shops
     assert r.json()["total"] == 0
+
+
+# --- Per-user activity, logins, sessions, audit trail ---
+
+
+def test_user_activities_proxy(client):
+    r = client.get("/api/users/u-1/activities?page=1&limit=20", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 2
+    assert body["activities"][0]["eventType"] == "LOGIN_SUCCESS"
+    assert body["activities"][0]["ipAddress"] == "203.0.113.10"
+
+
+def test_user_logins_proxy_includes_device_and_ip(client):
+    r = client.get("/api/users/u-1/logins", headers=AUTH)
+    assert r.status_code == 200
+    logins = r.json()["logins"]
+    assert logins[0]["device"] == "Android Smartphone"
+    assert logins[0]["ipAddress"] == "203.0.113.10"
+    assert logins[0]["geoLocation"] == "Pune, Maharashtra, IN"
+    assert logins[1]["status"] == "FAILED"
+
+
+def test_user_sessions_proxy(client):
+    r = client.get("/api/users/u-1/sessions", headers=AUTH)
+    assert r.status_code == 200
+    sessions = r.json()["sessions"]
+    assert sessions[0]["isCurrent"] is True
+    assert sessions[0]["ipAddress"] == "203.0.113.10"
+
+
+def test_user_audit_trail_proxy(client):
+    r = client.get("/api/users/u-1/audit-trail", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["auditTrail"][0]["action"] == "kyc_override"
+
+
+def test_sessions_revoke_forwards_and_audits(client, audit_file):
+    r = client.post("/api/users/u-1/sessions/revoke", json={"reason": "device reported stolen"}, headers=AUTH)
+    assert r.status_code == 200
+    method, path, headers, body = client.calls[-1]
+    assert (method, path) == ("POST", "/v1/admin/users/u-1/sessions/revoke")
+    assert body == {"session_id": "all"}
+    assert headers.get("x-audit-reason") == "device reported stolen"
+    entry = json.loads(audit_file.read_text().strip().splitlines()[-1])
+    assert entry["module"] == "users"
+    assert entry["action"] == "sessions_revoked"
+    assert "device reported stolen" in entry["reason"]
+
+
+def test_sessions_revoke_single_session(client):
+    r = client.post(
+        "/api/users/u-1/sessions/revoke",
+        json={"reason": "unknown device", "session_id": "sess-2"},
+        headers=AUTH,
+    )
+    assert r.status_code == 200
+    _m, _p, _h, body = client.calls[-1]
+    assert body == {"session_id": "sess-2"}

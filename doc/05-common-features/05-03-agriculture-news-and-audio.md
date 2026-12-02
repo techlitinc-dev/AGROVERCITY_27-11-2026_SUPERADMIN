@@ -21,6 +21,8 @@ Item · type (news/audio) · category · language · published date · author/so
 
 **Persona filter (mandatory, 9 in-scope, multi — engagement segmented by persona)** · type · category · language · date range · search title.
 
+> Implementation note: news/audio items are platform content with no persona ownership upstream, so the persona filter is inert on this view until the upstream attaches authorship/engagement personas.
+
 ## Detail drawer
 
 Full content preview (article body / audio player), engagement funnel, regional split.

@@ -34,9 +34,6 @@ export default function AmsOverviewPage() {
     <div className="animate-fade-in space-y-4">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Agri Market Seller</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the seven persona-specific feature views.
-        </p>
       </div>
 
       {error && (

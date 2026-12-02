@@ -31,10 +31,6 @@ export default function OpsHomePage() {
     <div className="animate-fade-in space-y-6">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Operations</h1>
-        <p className="text-sm text-slate-500">
-          Full operational control — list, edit, delete and approve/reject — across personas and platform features.
-          Every action is verified against the platform immediately and recorded in the audit log.
-        </p>
       </div>
 
       {groups.map((g) => (

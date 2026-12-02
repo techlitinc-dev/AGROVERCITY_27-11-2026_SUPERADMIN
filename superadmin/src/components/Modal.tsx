@@ -4,9 +4,11 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Wider dialog for tabbed/data-heavy content (default is max-w-md). */
+  wide?: boolean;
 }
 
-export default function Modal({ title, onClose, children }: ModalProps) {
+export default function Modal({ title, onClose, children, wide = false }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -22,7 +24,7 @@ export default function Modal({ title, onClose, children }: ModalProps) {
       role="presentation"
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl animate-slide-up"
+        className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} rounded-2xl bg-white p-6 shadow-xl animate-slide-up`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

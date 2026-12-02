@@ -447,7 +447,6 @@ export default function ProfilePage() {
     <div className="animate-fade-in space-y-6">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Admin Profile</h1>
-        <p className="text-sm text-slate-500">Your operator account, password, recovery email, and active sessions.</p>
       </div>
 
       <section className="card flex flex-wrap items-center gap-4 p-6">

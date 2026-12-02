@@ -34,10 +34,6 @@ export default function FarmerOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Farmer</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Farmer</h1>
-        <p className="text-sm text-slate-500">
-          The largest persona module — KPI wall, recent records, and ten persona-specific feature views with
-          operational permissions where the platform supports them.
-        </p>
       </div>
 
       {error && (

@@ -31,10 +31,6 @@ export default function TransporterOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Transporter</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Transporter</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the seven persona-specific feature views with full
-          fleet-management permissions (list, add, edit, approve/suspend, delete).
-        </p>
       </div>
 
       {error && (

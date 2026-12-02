@@ -319,7 +319,6 @@ export default function OpsFeaturePage() {
             <Link to="/ops" className="hover:underline">Operations</Link> / {feature.persona === 'platform' ? 'Platform' : feature.persona}
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{feature.title}</h1>
-          <p className="text-sm text-slate-500">{feature.description}</p>
         </div>
         <div className="flex gap-2">
           {createActions.map((a) => (

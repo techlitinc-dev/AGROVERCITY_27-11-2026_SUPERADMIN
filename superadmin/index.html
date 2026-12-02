@@ -13,6 +13,30 @@
       rel="stylesheet"
     />
     <title>Agrovercity Superadmin</title>
+    <script>
+      // Self-healing shell: a stale tab whose hashed bundle no longer exists
+      // gets one fresh reload (guarded against loops) instead of a blank page.
+      (function () {
+        var RETRIED = /[?&]bootretry=1/;
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target;
+            if (t && t.tagName === 'SCRIPT' && /\/assets\/index-[^/]*\.js/.test(t.src || '') && !RETRIED.test(location.search)) {
+              location.replace(location.pathname + '?bootretry=1' + (location.search ? '&' + location.search.slice(1) : ''));
+            }
+          },
+          true,
+        );
+        window.addEventListener('load', function () {
+          if (!RETRIED.test(location.search)) return;
+          var p = new URLSearchParams(location.search);
+          p.delete('bootretry');
+          var q = p.toString();
+          history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
+        });
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>

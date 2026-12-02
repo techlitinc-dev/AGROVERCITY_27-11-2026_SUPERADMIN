@@ -159,7 +159,6 @@ export default function PersonaFeaturePage() {
             <a href="/personas/agri-market-seller" className="hover:underline">Agri Market Seller</a> / feature view
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
-          <p className="text-sm text-slate-500">{config.description}</p>
         </div>
         <ExportMenu getPayload={exportRows} disabled={loading} />
       </div>

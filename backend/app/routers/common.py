@@ -79,6 +79,57 @@ def _matches_persona(row_persona: str, keys: list[str]) -> bool:
     return any(alias in raw for key in keys for alias in PERSONA_ALIASES[key])
 
 
+async def _user_persona_map(client, headers) -> dict[str, str]:
+    """uid -> persona label from the admin users list (one upstream call)."""
+    payload = await _get(client, headers, "/v1/admin/users", page=1, pageSize=100)
+    out: dict[str, str] = {}
+    for u in _rows(payload):
+        uid = str(u.get("id") or u.get("uid") or "")
+        if uid:
+            out[uid] = str(u.get("primaryProfile") or u.get("activeProfile") or u.get("personas") or "")
+    return out
+
+
+def _persona_of(row: dict, uid_map: dict[str, str]) -> str:
+    """Best-effort persona label for a row: direct field, then enriched _user,
+    then a uid lookup against the users list."""
+    for f in ("userPersona", "persona", "sellerPersona", "raterPersona", "referrerPersona",
+              "advertiserPersona", "followerPersona", "instructorPersona", "learnerPersona"):
+        v = row.get(f)
+        if v:
+            return str(v)
+    u = row.get("_user")
+    if isinstance(u, dict) and u.get("persona"):
+        return str(u["persona"])
+    for f in ("userId", "farmerId", "sellerId", "raterId", "referrerUid", "instructorId",
+              "learnerId", "studentId", "vendorId", "uid"):
+        uid = str(row.get(f) or "")
+        if uid and uid in uid_map:
+            return uid_map[uid]
+    return ""
+
+
+def _filter_persona(rows: list[dict], keys: list[str], uid_map: dict[str, str]) -> list[dict]:
+    """Keep rows attributed to one of the selected personas. Rows with no
+    persona attribution are excluded while a filter is active."""
+    if not keys:
+        return rows
+    return [r for r in rows if _matches_persona(_persona_of(r, uid_map), keys)]
+
+
+def _order_matches_persona(row: dict, keys: list[str], uid_map: dict[str, str]) -> bool:
+    """Marketplace orders involve two parties — match either side."""
+    if not keys:
+        return True
+    for f in ("sellerPersona", "buyerPersona"):
+        if _matches_persona(str(row.get(f) or ""), keys):
+            return True
+    for f in ("sellerId", "buyerId"):
+        if _matches_persona(uid_map.get(str(row.get(f) or ""), ""), keys):
+            return True
+    return False
+
+
 @router.get("/ads-promotions")
 async def ads_promotions(
     request: Request,
@@ -131,6 +182,7 @@ async def agri_market(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
+    keys = _persona_keys(personas)
 
     analytics = await _get(client, headers, "/v1/admin/analytics/emarket")
     products_payload = await _get(client, headers, "/v1/admin/marketplace/products",
@@ -139,17 +191,22 @@ async def agri_market(
                                 page=page, pageSize=min(pageSize, 100))
     products = _rows(products_payload)
     orders = _rows(orders_payload)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    products = _filter_persona(products, keys, uid_map)
+    orders = [r for r in orders if _order_matches_persona(r, keys, uid_map)]
     if category:
         products = [p for p in products if category.lower() in str(p.get("category", "")).lower()]
     if status:
         products = [p for p in products if status.lower() in str(p.get("status", "")).lower()]
 
-    # Products/orders rows do not carry persona labels upstream; the persona
-    # filter applies to ads only (documented limitation — seller/buyer persona
-    # joins would need per-row user lookups).
-    all_products = _rows(await _get(client, headers, "/v1/admin/marketplace/products", page=1, pageSize=100))
+    all_products = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/marketplace/products", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     return {
         "kpis": {
+            # GMV/orders/sellers/aov/returnRate are upstream analytics
+            # aggregates — platform-wide, not persona-scoped.
             "gmv30d": analytics.get("gmv", 0),
             "orders30d": analytics.get("totalOrders", 0),
             "productsLive": sum(1 for p in all_products if str(p.get("status", "")).lower() == "live"),
@@ -224,6 +281,8 @@ async def ai_analysis(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
+    # The run log is anonymized upstream (no userId), so the persona filter
+    # has nothing to match on and stays inert here by design.
     payload = await _get(client, headers, "/v1/admin/ai/analysis-runs",
                          module=module, failed=failed, page=page, pageSize=min(pageSize, 100))
     rows = _rows(payload)
@@ -284,6 +343,9 @@ async def ai_crop_scanner(
     payload = await _get(client, headers, "/v1/admin/advisory/scans", page=page, pageSize=min(pageSize, 100))
     rows = _rows(payload)
     await _enrich_users(client, headers, rows, "farmerId")
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
     if crop:
         rows = [r for r in rows if crop.lower() in str(r.get("crop") or r.get("plotId") or "").lower()]
     if issue:
@@ -293,7 +355,10 @@ async def ai_crop_scanner(
     elif flag == "wrong":
         rows = [r for r in rows if r.get("adminFlag")]
 
-    wide = _rows(await _get(client, headers, "/v1/admin/advisory/scans", page=1, pageSize=100))
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/advisory/scans", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_30d = [r for r in wide if _in_last_days(r.get("createdAt"), 30)]
     issue_counts: dict[str, int] = {}
     for r in wide_30d:
@@ -331,7 +396,13 @@ async def climate(
     payload = await _get(client, headers, "/v1/admin/climate/lookups",
                          state=state, district=district, type=type, page=page, pageSize=pageSize)
     rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/climate/lookups", page=1, pageSize=100))
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/climate/lookups", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_30d = [r for r in wide if _in_last_days(r.get("at"), 30)]
     regions = {f"{r.get('state', '')}/{r.get('district', '')}" for r in wide_30d if r.get("state") or r.get("district")}
     region_counts: dict[str, int] = {}
@@ -370,6 +441,9 @@ async def coins_rewards(
     users = _rows(users_payload)
     ledger_payload = await _get(client, headers, "/v1/admin/gamification/ledger", page=1, pageSize=100)
     ledger = _rows(ledger_payload)
+    keys = _persona_keys(personas)
+    uid_map = {str(u.get("id") or ""): str(u.get("primaryProfile") or u.get("activeProfile") or "") for u in users}
+    ledger = _filter_persona(ledger, keys, uid_map)
 
     # Balances: per-user totals from the merged system ledger.
     balances: dict[str, dict] = {}
@@ -399,6 +473,7 @@ async def coins_rewards(
             "lifetimeSpent": b["spent"],
             "lastActivity": b["lastActivity"],
         })
+    balance_rows = _filter_persona(balance_rows, keys, uid_map)
 
     ledger_rows = ledger
     if entry_type == "credit":
@@ -453,8 +528,19 @@ async def courses_common(
     enrollments_payload = await _get(client, headers, "/v1/admin/gurukul/enrollments",
                                      page=page, pageSize=min(pageSize, 100))
     enrollments = _rows(enrollments_payload)
-    wide_e = _rows(await _get(client, headers, "/v1/admin/gurukul/enrollments", page=1, pageSize=100))
-    wide_c = _rows(await _get(client, headers, "/v1/admin/gurukul/courses", page=1, pageSize=100))
+    # Courses match on the instructor's persona, enrollments on the learner's.
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    courses = _filter_persona(courses, keys, uid_map)
+    enrollments = _filter_persona(enrollments, keys, uid_map)
+    wide_e = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/gurukul/enrollments", page=1, pageSize=100)),
+        keys, uid_map,
+    )
+    wide_c = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/gurukul/courses", page=1, pageSize=100)),
+        keys, uid_map,
+    )
 
     enrolled_30d = [e for e in wide_e if _in_last_days(e.get("createdAt") or e.get("enrolledAt"), 30)]
     completed_30d = [e for e in wide_e if e.get("isCompleted") and _in_last_days(e.get("completedAt"), 30)]
@@ -502,8 +588,16 @@ async def government_schemes(
     applications_payload = await _get(client, headers, "/v1/admin/schemes/applications",
                                       status=status, page=page, pageSize=min(pageSize, 100))
     applications = _rows(applications_payload)
+    # The schemes catalog is platform content; the persona filter applies to
+    # the applications tab (via the applicant's uid) and its KPIs.
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    applications = _filter_persona(applications, keys, uid_map)
     wide_s = _rows(await _get(client, headers, "/v1/admin/schemes", page=1, pageSize=100))
-    wide_a = _rows(await _get(client, headers, "/v1/admin/schemes/applications", page=1, pageSize=100))
+    wide_a = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/schemes/applications", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_a_30d = [a for a in wide_a if _in_last_days(a.get("submittedAt"), 30)]
     by_status: dict[str, int] = {}
     for a in wide_a:
@@ -550,8 +644,13 @@ async def invite_earn(
                                status=reward_status, flagged=flagged, page=page, pageSize=min(pageSize, 100))
     attrs = _rows(attrs_payload)
     wide = _rows(await _get(client, headers, "/v1/admin/referrals/attributions", page=1, pageSize=100))
-    wide_30d = [a for a in wide if _in_last_days(a.get("createdAt"), 30)]
     referrals_agg = _rows(await _get(client, headers, "/v1/admin/users", page=1, pageSize=100))
+    # Referrer-side matching (the persona column shown on this view).
+    keys = _persona_keys(personas)
+    uid_map = {str(u.get("id") or ""): str(u.get("primaryProfile") or u.get("activeProfile") or "") for u in referrals_agg}
+    attrs = _filter_persona(attrs, keys, uid_map)
+    wide = _filter_persona(wide, keys, uid_map)
+    wide_30d = [a for a in wide if _in_last_days(a.get("createdAt"), 30)]
     # Chain tab: single-level upstream — aggregate per root referrer.
     chains: dict[str, dict] = {}
     for a in wide:
@@ -621,7 +720,13 @@ async def my_diary(
                          hasPhotos=hasPhotos, user=user, search=search,
                          page=page, pageSize=min(pageSize, 100))
     rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/diary/entries", page=1, pageSize=100))
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/diary/entries", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_30d = [r for r in wide if _in_last_days(r.get("date") or r.get("createdAt"), 30)]
     diarists = {str(r.get("userId")) for r in wide_30d if r.get("userId")}
     return {
@@ -652,7 +757,13 @@ async def my_land_records(
     payload = await _get(client, headers, "/v1/admin/land-records/documents",
                          status=status, district=district, page=page, pageSize=pageSize)
     rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/land-records/documents", page=1, pageSize=100))
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/land-records/documents", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     verified = [r for r in wide if r.get("status") == "verified"]
     turnarounds = []
     for r in verified:
@@ -687,6 +798,9 @@ async def profit_loss(
     headers = pass_through_headers(request)
     payload = await _get(client, headers, "/v1/admin/diary/entries", page=1, pageSize=100)
     entries = [r for r in _rows(payload) if str(r.get("type", "")).lower() in ("income", "expense")]
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    entries = _filter_persona(entries, keys, uid_map)
     if entry_type in ("income", "expense"):
         entries = [r for r in entries if str(r.get("type", "")).lower() == entry_type]
     if period:
@@ -764,7 +878,14 @@ async def ratings_reviews(
         params["status"] = status
     payload = await _get(client, headers, "/v1/admin/ratings", **params)
     rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/ratings", page=1, pageSize=100))
+    # Reviewer-side matching (raterPersona); the reviewee stays visible as context.
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/ratings", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_30d = [r for r in wide if _in_last_days(r.get("createdAt"), 30)]
     ratings_vals = [int(r.get("stars") or 0) for r in wide_30d]
     return {
@@ -798,9 +919,20 @@ async def saved_following(
     following_payload = await _get(client, headers, "/v1/admin/vyapari/connections",
                                    page=page, pageSize=min(pageSize, 100))
     following = _rows(following_payload)
-    wide_s = _rows(await _get(client, headers, "/v1/admin/saved/items", page=1, pageSize=100))
+    # Saved rows match the saver; following rows match the follower.
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    saved = _filter_persona(saved, keys, uid_map)
+    following = _filter_persona(following, keys, uid_map)
+    wide_s = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/saved/items", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_s_30d = [r for r in wide_s if _in_last_days(r.get("savedAt"), 30)]
-    wide_f = _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=100))
+    wide_f = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     wide_f_30d = [r for r in wide_f if _in_last_days(r.get("connectedAt"), 30)]
     type_counts: dict[str, int] = {}
     for r in wide_s_30d:
@@ -850,7 +982,13 @@ async def tree_plantation(
         params["geotagged"] = geotagged
     payload = await _get(client, headers, "/v1/admin/tree/plantations", **params)
     rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/tree/plantations", page=1, pageSize=100))
+    keys = _persona_keys(personas)
+    uid_map = await _user_persona_map(client, headers) if keys else {}
+    rows = _filter_persona(rows, keys, uid_map)
+    wide = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/tree/plantations", page=1, pageSize=100)),
+        keys, uid_map,
+    )
     for r in wide:
         r["_survival"] = (r.get("survivalVerification") or {}).get("status", "pending")
     total_trees = sum(int(r.get("treeCount") or 0) for r in wide)

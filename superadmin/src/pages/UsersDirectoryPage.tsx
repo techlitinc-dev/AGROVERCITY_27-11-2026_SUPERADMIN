@@ -369,7 +369,6 @@ export default function UsersDirectoryPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Users Directory</h1>
-          <p className="text-sm text-slate-500">Every registered user — search, filter, sort; row click opens User 360°.</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setShowAdd(true)} className="btn-primary !px-4 !py-2">

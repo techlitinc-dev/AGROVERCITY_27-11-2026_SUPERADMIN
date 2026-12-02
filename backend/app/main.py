@@ -103,11 +103,15 @@ def create_app() -> FastAPI:
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             return response
         if in_spa and "." in full_path.rsplit("/", 1)[-1]:
-            # File-like path that doesn't exist — wait out a frontend rebuild
-            # (vite empties dist/ then rewrites it) in case the file is a
-            # bundle mid-write, then 404. Never serve index.html for these:
-            # stale caches would render a blank page (HTML served as JS/CSS).
-            for _ in range(REBUILD_WAIT_SECONDS * 4):
+            # File-like path that doesn't exist — never serve index.html for
+            # these: stale caches would render a blank page (HTML served as
+            # JS/CSS). Hashed bundles are content-addressed: a rebuild writes
+            # a NEW name, so a missing old bundle never reappears — only wait
+            # out a short mid-write window for fresh bundles, then fail fast
+            # so stale tabs hit the self-healing shell reload instead of
+            # hanging on a dead request.
+            wait_seconds = min(REBUILD_WAIT_SECONDS, 2) if full_path.startswith("assets/") else REBUILD_WAIT_SECONDS
+            for _ in range(wait_seconds * 4):
                 if candidate.is_file():
                     return FileResponse(candidate)
                 await asyncio.sleep(0.25)

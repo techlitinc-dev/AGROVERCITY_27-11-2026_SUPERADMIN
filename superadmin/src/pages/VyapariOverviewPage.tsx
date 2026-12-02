@@ -34,10 +34,6 @@ export default function VyapariOverviewPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Persona / Agri Vyapari</p>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Agri Vyapari</h1>
-        <p className="text-sm text-slate-500">
-          Persona overview — KPI wall, recent records, and the four persona-specific feature views with full
-          operational permissions (list, add, edit, approve/reject, delete).
-        </p>
       </div>
 
       {error && (

@@ -36,12 +36,20 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
 4. **Coins** — balance, lifetime earned/spent, last 20 ledger entries (link [05-07](05-common-features/05-07-coins-and-rewards.md)).
 5. **Referrals** — invited users, rewards paid (link [05-10](05-common-features/05-10-invite-and-earn.md)).
 6. **Ratings & reviews** — given and received (link [05-14](05-common-features/05-14-ratings-and-reviews.md)).
+7. **User Activity** — a button in the profile action row (first position, alongside Edit Profile / Override KYC / Suspend) opening a tabbed modal (20/page lists):
+   - **Login activity** (default tab) — every login of this user: timestamp, device, **IP address**, geolocation, auth method, success/failure badge (upstream `/v1/admin/users/{id}/logins`).
+   - **Activity log** — the itemized per-user event stream: event type, category, resource, IP, timestamp (upstream `/v1/admin/users/{id}/activities`).
+   - **Active sessions** — live sessions with device, IP, last-active and a "current" marker; revoke one or all from here (upstream `/v1/admin/users/{id}/sessions`).
+   - **Admin actions** — the upstream audit trail of operator actions against this account (upstream `/v1/admin/users/{id}/audit-trail`).
+
+   > Implementation note: all four tabs show **real data only** — the upstream's fabricated demo entries (fake logins/sessions/activity fallbacks) were removed, so Login activity and Active sessions stay empty until the upstream records real login/session history.
 
 **Admin actions** (each opens `AuditModal`, reason mandatory):
 - **Edit Profile** → prefilled form of the upstream-editable fields (name, phone, email, state, district, address, language, bank account no., IFSC, bank name); only filled fields are sent, empty fields stay unchanged. Audit entry: `profile_updated`.
 - **Override KYC** → set the user's KYC to **verified / rejected / pending / resubmission requested**, optionally scoped to one document, with remarks the user sees. Adds the resubmission state the queue's approve/reject lacks; audit entry: `kyc_override`. The upstream user-notification for resubmissions has no timeout, so the gateway caps the wait, verifies the status change landed, and reports a warning if the notification could not be confirmed.
 - **Suspend** / **Reactivate** — toggles access; suspended users see a block screen in the app.
 - **MPIN reset** — issues a temporary MPIN (shown once to operator, forced change on next login).
+- **Revoke sessions** — force-logout all of the user's sessions or one specific session (from the User Activity modal's Active sessions tab); audit entry: `sessions_revoked`.
 
 **Export**: full 360° report as CSV/JSON bundle (audited).
 
@@ -72,6 +80,7 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
 
 - [ ] Directory search finds a user by partial mobile within 300 ms on seed data.
 - [ ] 360° shows every feature the user has used, A–Z, with correct counts; deep-links carry the user filter.
+- [ ] 360° shows the itemized per-user activity log and the login history with device + IP per login; revoking sessions forces logout and lands in the Audit Log as `sessions_revoked`.
 - [ ] Reject without a remark cannot be submitted; approve/reject reflect in the directory's KYC status immediately.
 - [ ] Add User creates the account (persona mapped to the upstream role), shows the initial OTP exactly once, and lists the new user in the directory; duplicate phones surface the upstream error without an audit entry.
 - [ ] Edit Profile changes only the fields the operator filled and rejects a no-change submit.

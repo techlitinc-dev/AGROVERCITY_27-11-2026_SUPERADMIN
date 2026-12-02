@@ -460,3 +460,96 @@ def test_tree_survival_actions(client):
 def test_ops_registry_has_tree_plantations():
     keys = {f.key for f in FEATURES_BY_KEY.values()}
     assert "tree_plantations" in keys
+
+
+def test_climate_persona_filter(client):
+    r = client.get("/api/common/climate?personas=farmer", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["wl-1", "wl-3"]
+    assert r.json()["kpis"]["lookups30d"] == 1  # only wl-1 is within 30d
+    # multi-select unions the chosen personas
+    r2 = client.get("/api/common/climate?personas=farmer,agriVyapari", headers=AUTH)
+    assert len(r2.json()["rows"]) == 3
+
+
+def test_coins_rewards_persona_filter(client):
+    r = client.get("/api/common/coins-rewards?personas=farmer", headers=AUTH)
+    body = r.json()
+    assert [b["userId"] for b in body["tabsData"]["balances"]["rows"]] == ["u-1"]
+    assert [e["id"] for e in body["tabsData"]["ledger"]["rows"]] == ["le-1", "le-2", "le-4"]
+    k = body["kpis"]
+    assert k["inCirculation"] == 1250
+    assert k["earned30d"] == 500
+    assert k["spent30d"] == 200
+    assert k["adjustments30d"] == 0  # the admin adjustment belongs to u-2 (broker)
+
+
+def test_courses_persona_filter(client):
+    r = client.get("/api/common/courses?personas=farmer", headers=AUTH)
+    body = r.json()
+    assert body["tabsData"]["courses"]["rows"] == []  # instructor u-2 is a broker
+    assert [e["id"] for e in body["tabsData"]["enrollments"]["rows"]] == ["enr-1", "enr-3"]
+
+
+def test_scheme_applications_persona_filter(client):
+    r = client.get("/api/common/government-schemes?personas=farmer", headers=AUTH)
+    body = r.json()
+    assert body["tabsData"]["schemes"]["total"] == 2  # catalog is platform content, unfiltered
+    assert [a["userId"] for a in body["tabsData"]["applications"]["rows"]] == ["u-1", "u-1"]
+
+
+def test_invite_earn_persona_filter(client):
+    r = client.get("/api/common/invite-earn?personas=agriVyapari", headers=AUTH)
+    body = r.json()
+    assert [row["id"] for row in body["rows"]] == ["ra-2"]
+    chains = body["tabsData"]["chains"]["rows"]
+    assert [c["rootReferrer"] for c in chains] == ["Broker Vijay"]
+
+
+def test_my_diary_persona_filter(client):
+    r = client.get("/api/common/my-diary?personas=agriVyapari", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["de-3"]
+
+
+def test_land_records_persona_filter(client):
+    r = client.get("/api/common/my-land-records?personas=farmer", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["ld-1"]
+    assert r.json()["kpis"]["uploaded"] == 1
+
+
+def test_profit_loss_persona_filter(client):
+    r = client.get("/api/common/profit-loss?personas=farmer", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["de-2"]
+
+
+def test_ratings_persona_filter_is_reviewer_side(client):
+    r = client.get("/api/common/ratings-reviews?personas=agriVyapari", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["rt-2"]
+
+
+def test_saved_following_persona_filter(client):
+    r = client.get("/api/common/saved-following?personas=farmer", headers=AUTH)
+    body = r.json()
+    assert [row["id"] for row in body["tabsData"]["saved"]["rows"]] == ["sv-1", "sv-3"]
+    assert body["tabsData"]["following"]["rows"] == []  # both followers are brokers
+
+
+def test_tree_plantation_persona_filter(client):
+    r = client.get("/api/common/tree-plantation?personas=agriVyapari", headers=AUTH)
+    assert [row["id"] for row in r.json()["rows"]] == ["tp-2"]
+
+
+def test_ai_crop_scanner_persona_filter(client):
+    r = client.get("/api/common/ai-crop-scanner?personas=farmer", headers=AUTH)
+    # the summary mock marks every user FARMER, so both scans match
+    assert len(r.json()["rows"]) == 2
+    r2 = client.get("/api/common/ai-crop-scanner?personas=transporter", headers=AUTH)
+    assert r2.json()["rows"] == []
+
+
+def test_agri_market_persona_filter_drops_unattributed_rows(client):
+    r = client.get("/api/common/agri-market?personas=farmer", headers=AUTH)
+    body = r.json()
+    # mock products carry no seller attribution -> excluded under a persona filter
+    assert body["tabsData"]["products"]["rows"] == []
+    # upstream analytics KPIs stay platform-wide
+    assert body["kpis"]["gmv30d"] == 125000
