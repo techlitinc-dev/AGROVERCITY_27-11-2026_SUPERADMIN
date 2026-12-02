@@ -109,10 +109,6 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-4 py-1.5 text-sm font-bold text-emerald-300 shadow-sm">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-              <span>Platform Operations · Live</span>
-            </div>
           </div>
         </div>
 
@@ -121,10 +117,7 @@ export default function LoginPage() {
           <div>
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <h3 className="flex items-center gap-2 text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-                <span>Sign In to Console</span>
-                <span className="hidden rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 sm:inline-block">
-                  Data Analyst
-                </span>
+                <span>Sign In</span>
               </h3>
             </div>
 
@@ -205,10 +198,6 @@ export default function LoginPage() {
               </button>
             </form>
           </div>
-
-          <p className="text-center text-xs text-slate-400">
-            Access is provisioned by platform operations. No self sign-up.
-          </p>
         </div>
       </div>
     </div>

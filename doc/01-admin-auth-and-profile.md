@@ -18,22 +18,21 @@ Gatekeeper module. Authenticates the superadmin operator and manages their own a
 
 **Route**: `/login` (public; redirects to `/` when already authenticated)
 
-**Layout**: farmer-app theme — radial dark gradient with animated particle-network canvas and ambient glow blobs; glassmorphic split card (brand panel left, auth console right), `slide-up` entrance.
+**Layout**: farmer-app theme — radial dark gradient with animated particle-network canvas and ambient glow blobs; glassmorphic split card (brand panel left with logo + AGROVERCITY / Superadmin Console, auth panel right headed **"Sign In"**), `slide-up` entrance. No role badges, status pills or provisioning footnotes on the card.
 
 **Fields & behaviour**
-- Mobile number (10-digit, validated) + MPIN (4-digit PIN) or password toggle — accept either per operator setting.
-- Show/hide toggle for MPIN; numeric keypad friendly.
-- Submit → `POST /auth/admin/login` → JWT session via `AuthContext`; failed attempts tracked.
-- Security: rate-limit 5 attempts / 5 min per mobile; lockout 15 min after 5 failures; error message stays generic ("Invalid credentials").
-- Failed logins and lockouts are written to the Audit Log (module 07) automatically — reason string: `login_failed` / `account_locked`.
+- Operator Email + Password (show/hide toggle) — single credential pair per operator.
+- Submit → `POST /api/auth/login-email` → gateway verifies email/password locally, then exchanges the seeded service account for an upstream session (phone+MPIN stays upstream-only); JWT session via `AuthContext`.
+- Security: in-memory throttle per email — `LOGIN_MAX_ATTEMPTS` (default 5) failures → `LOGIN_LOCKOUT_SECONDS` lockout with live countdown on the card; error message stays generic ("Invalid email or password").
+- Failed logins and lockouts are written to the Audit Log (module 07) automatically — reason string: `invalid credentials` / `account locked …s`.
 
 ## Acceptance criteria
 
 **Login**
 - [ ] Valid credentials land on Dashboard within 2 clicks total (login → dashboard).
-- [ ] 5 wrong MPINs lock the account for 15 min with a clear countdown message.
+- [ ] 5 wrong passwords lock the account (default lockout window) with a clear countdown message.
 - [ ] Session survives refresh (token in httpOnly cookie or secure storage); `/login` redirects to `/` when active.
-- [ ] Every login success/failure appears in the Audit Log with operator mobile + IP.
+- [ ] Every login success/failure appears in the Audit Log with operator email + IP.
 
 ## Page 2 — Admin Profile
 
