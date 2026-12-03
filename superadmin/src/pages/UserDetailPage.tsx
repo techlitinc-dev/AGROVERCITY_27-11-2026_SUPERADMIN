@@ -11,6 +11,7 @@ import {
   type UserSessionEntry,
 } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
+import { ALL_STATES, STATE_DISTRICTS } from '../lib/statesDistricts';
 
 const PERSONA_LABELS: Record<string, string> = {
   farmer: 'Farmer', farmlandlord: 'Farm Landlord', transporter: 'Transporter',
@@ -36,6 +37,14 @@ const fmtDateTime = (v?: string): string => {
   if (!v) return '—';
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? v : d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+const fmtDuration = (minutes: number): string => {
+  if (minutes < 1) return '<1 min';
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m ? `${h}h ${m}m` : `${h}h`;
 };
 
 const PAGE_SIZE = 20;
@@ -168,16 +177,24 @@ function UserActivityModal({
                   <span className="font-semibold text-slate-700">{l.device ?? 'Unknown device'}</span>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                      String(l.status).toUpperCase() === 'SUCCESS'
+                      l.sessionState === 'active'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-red-100 text-red-700'
+                        : 'bg-slate-200 text-slate-600'
                     }`}
                   >
-                    {l.status ?? '—'}
+                    {l.sessionState === 'active' ? 'Active' : 'Logged out'}
                   </span>
                 </div>
                 <p className="mt-0.5 text-slate-500">
-                  {fmtDateTime(l.timestamp)} · IP {l.ipAddress ?? '—'}
+                  In {fmtDateTime(l.timestamp)}
+                  {l.logoutAt
+                    ? ` · Out ${fmtDateTime(l.logoutAt)}${
+                        l.durationMinutes != null ? ` (${fmtDuration(l.durationMinutes)})` : ''
+                      }`
+                    : ' · still logged in'}
+                </p>
+                <p className="mt-0.5 text-slate-500">
+                  IP {l.ipAddress ?? '—'}
                   {l.geoLocation ? ` · ${l.geoLocation}` : ''}
                   {l.authMethod ? ` · ${l.authMethod}` : ''}
                 </p>
@@ -373,6 +390,20 @@ function EditProfileModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const stateValue = values.state ?? '';
+  const stateOptions = stateValue && !ALL_STATES.includes(stateValue) ? [stateValue, ...ALL_STATES] : ALL_STATES;
+  const knownDistricts = STATE_DISTRICTS[stateValue] ?? [];
+  const districtValue = values.district ?? '';
+  const districtOptions =
+    districtValue && !knownDistricts.includes(districtValue) ? [districtValue, ...knownDistricts] : knownDistricts;
+
+  const setState = (next: string) =>
+    setValues((prev) => {
+      const nextDistricts = STATE_DISTRICTS[next] ?? [];
+      const keep = (prev.district ?? '') !== '' && nextDistricts.includes(prev.district ?? '');
+      return { ...prev, state: next, district: keep ? prev.district : '' };
+    });
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const patch: Record<string, string> = {};
@@ -405,12 +436,33 @@ function EditProfileModal({
           {PROFILE_FIELDS.map((f) => (
             <label key={f.key} className="block">
               <span className="mb-0.5 block text-xs font-semibold text-slate-600">{f.label}</span>
-              <input
-                className="input-field"
-                value={values[f.key] ?? ''}
-                onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                placeholder={f.placeholder ?? 'unchanged'}
-              />
+              {f.key === 'state' ? (
+                <select className="input-field" value={stateValue} onChange={(e) => setState(e.target.value)}>
+                  <option value="">unchanged</option>
+                  {stateOptions.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              ) : f.key === 'district' ? (
+                <select
+                  className="input-field"
+                  value={districtValue}
+                  onChange={(e) => setValues((prev) => ({ ...prev, district: e.target.value }))}
+                  disabled={districtOptions.length === 0}
+                >
+                  <option value="">{stateValue ? 'unchanged' : 'select state first'}</option>
+                  {districtOptions.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="input-field"
+                  value={values[f.key] ?? ''}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder ?? 'unchanged'}
+                />
+              )}
             </label>
           ))}
         </div>

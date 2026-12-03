@@ -376,6 +376,9 @@ export interface UserActivityEntry {
 export interface UserLoginEntry {
   id: string;
   timestamp: string;
+  logoutAt?: string | null;
+  durationMinutes?: number | null;
+  sessionState?: 'active' | 'logged_out';
   ipAddress?: string;
   userAgent?: string;
   geoLocation?: string;
