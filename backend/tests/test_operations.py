@@ -90,8 +90,10 @@ def test_action_unknown_action_404(client):
     assert client.post("/api/operations/ads/selfdestruct", json={"targetId": "x"}).status_code == 404
 
 
-def test_rows_upstream_error_maps_502(client):
-    assert client.get("/api/operations/soil_tests/rows").status_code == 502  # mock: soil-tests list not defined
+def test_rows_upstream_404_passes_through(client):
+    # D10: upstream 4xx keep their status — the mock returns 404 for the
+    # undefined soil-tests list path (previously mis-mapped to 502).
+    assert client.get("/api/operations/soil_tests/rows").status_code == 404
 
 
 def test_creatable_action_omits_target(client):

@@ -10,11 +10,40 @@ real endpoint behind it. Every mutating call is written to the audit log.
 from dataclasses import dataclass, field
 import re
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app import audit
 from app.upstream import get_http, pass_through_headers
+
+
+def _transport_error(exc: Exception) -> HTTPException:
+    """Gateway-side failure talking to the upstream (D10): timeouts are 504,
+    connection/transport failures 502. Only the exception class is exposed —
+    never connection strings or internal details."""
+    if isinstance(exc, httpx.TimeoutException):
+        return HTTPException(status_code=504, detail="upstream timed out")
+    return HTTPException(status_code=502, detail=f"upstream unreachable ({exc.__class__.__name__})")
+
+
+def _relay_upstream_error(resp: httpx.Response) -> HTTPException:
+    """Map an upstream >=400 response (D10): client errors keep their original
+    status and safe message so the SPA can show real validation failures;
+    upstream 5xx becomes 502 (bad upstream), never a generic outage. 401 keeps
+    the session-expired contract the SPA relies on."""
+    if resp.status_code == 401:
+        return HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    detail = f"upstream returned {resp.status_code}"
+    try:
+        err = resp.json().get("error", {})
+        if isinstance(err, dict):
+            detail = err.get("message") or detail
+    except Exception:
+        pass  # non-JSON upstream error body — keep the generic detail
+    if 400 <= resp.status_code < 500:
+        return HTTPException(status_code=resp.status_code, detail=str(detail)[:300])
+    return HTTPException(status_code=502, detail=str(detail)[:300])
 
 router = APIRouter(prefix="/api/operations", tags=["operations"])
 
@@ -1850,12 +1879,13 @@ async def rows(request: Request, feature_key: str, page: int = 1, pageSize: int 
     try:
         resp = await client.request("GET", feature.list_path, headers=headers, params=params)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"upstream error: {exc}")
-    if resp.status_code in (401, 403):
-        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+        raise _transport_error(exc)
     if resp.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"upstream {feature.list_path} returned {resp.status_code}")
-    payload = resp.json()
+        raise _relay_upstream_error(resp)
+    try:
+        payload = resp.json()
+    except Exception:
+        raise HTTPException(status_code=502, detail="upstream returned a malformed response")
     if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
         code = payload["error"].get("code", "UPSTREAM_ERROR")
         status_code = 401 if code in ("UNAUTHORIZED", "TOKEN_EXPIRED") else 502
@@ -1921,26 +1951,19 @@ async def act(request: Request, feature_key: str, action_key: str, payload: Acti
         else:
             resp = await client.request(action.method, path, headers=headers, json=body)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"upstream error: {exc}")
+        raise _transport_error(exc)
 
-    if resp.status_code in (401, 403):
-        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
     if resp.status_code >= 400:
-        detail = f"upstream returned {resp.status_code}"
-        try:
-            err = resp.json().get("error", {})
-            detail = err.get("message") or detail
-        except Exception:
-            pass
+        err_http = _relay_upstream_error(resp)
         # Failed/attempted actions are logged too (Module 07 immutability rules).
         audit.record(
             module=f"ops/{feature_key}",
             target=payload.targetId or "(new)",
             action=f"attempted {action.method} {path}",
-            reason=detail[:300],
+            reason=str(err_http.detail)[:300],
             ip=request.client.host if request.client else None,
         )
-        raise HTTPException(status_code=502, detail=detail)
+        raise err_http
 
     audit.record(
         module=f"ops/{feature_key}",

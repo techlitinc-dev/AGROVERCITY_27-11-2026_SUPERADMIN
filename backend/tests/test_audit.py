@@ -105,7 +105,7 @@ def test_rejected_action_writes_attempted_entry(client, tmp_path, monkeypatch):
     audit_file = tmp_path / "audit.jsonl"
     monkeypatch.setattr(audit_module, "ADMIN_AUDIT_FILE", audit_file)
     r = client.post("/api/operations/ads_campaigns/approve", json={"targetId": "ghost-ad", "reason": "probe"})
-    assert r.status_code == 502  # upstream 404 mapped to 502
+    assert r.status_code == 404  # D10: upstream 404 keeps its status (was mapped to 502)
     line = json.loads(audit_file.read_text().strip())
     assert line["module"] == "ops/ads_campaigns"
     assert line["action"].startswith("attempted")
