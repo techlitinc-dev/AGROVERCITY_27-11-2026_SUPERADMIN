@@ -156,7 +156,8 @@ def test_course_approve_uses_review_endpoint(client):
     )
     assert r.status_code == 200
     _m, path, headers, body = next(c for c in client.calls if c[0] == "POST" and "/courses/gc-2/review" in c[1])
-    assert body["action"] == "approve"
+    # Upstream /v1/admin/courses/{id}/review accepts only publish|reject.
+    assert body["action"] == "publish"
 
 
 def test_question_answer_composite_id(client):

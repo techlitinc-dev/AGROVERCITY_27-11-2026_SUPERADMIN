@@ -42,7 +42,7 @@ Full footprint for one user, as stacked read-only sections (each lazy-loads):
    - **Active sessions** — live sessions with device, IP, last-active and a "current" marker; revoke one or all from here (upstream `/v1/admin/users/{id}/sessions`).
    - **Admin actions** — the upstream audit trail of operator actions against this account (upstream `/v1/admin/users/{id}/audit-trail`).
 
-   > Implementation note: all four tabs show **real data only** — the upstream's fabricated demo entries (fake logins/sessions/activity fallbacks) were removed, so Login activity and Active sessions stay empty until the upstream records real login/session history.
+   > Implementation note: all four tabs show **real data only**. Login activity is recorded upstream on every full-session login (MPIN / OTP / Firebase / biometric / quick) with device, IP address, auth method and timestamp (`login_events` store); Active sessions still await a queryable session registry.
 
 **Admin actions** (each opens `AuditModal`, reason mandatory):
 - **Edit Profile** → prefilled form of the upstream-editable fields (name, phone, email, state, district, address, language, bank account no., IFSC, bank name); only filled fields are sent, empty fields stay unchanged. Audit entry: `profile_updated`.

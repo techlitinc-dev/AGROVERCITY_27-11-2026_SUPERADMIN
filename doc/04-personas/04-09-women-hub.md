@@ -40,13 +40,13 @@ KPIs: total women-hub users · active enterprises · income recorded (30d) · ki
 
 ## Admin actions & audit
 
-None — read-only persona. Every export still requires a mandatory reason via `AuditModal` and is written to the [Audit Log](../07-audit-log.md).
+Income, garden and ledger records are manageable through the audited operations engine (`women_hub_income`, `women_hub_gardens`, `women_hub_ledgers`). Every mutation and export requires a reason and is written to the [Audit Log](../07-audit-log.md).
 
 ## Acceptance criteria
 
 - [ ] Dropdown partitions exactly as above; persona-specific items A–Z.
 - [ ] All 3 views use the shared template, pre-filtered to Women Hub; Business & Management has all three ledger tabs.
-- [ ] Read + export only — no mutation actions in this persona.
+- [ ] Mutations only via the audited operations engine (income, gardens, ledgers).
 - [ ] Each view exports CSV/JSON (audited).
 
 ## Traceability

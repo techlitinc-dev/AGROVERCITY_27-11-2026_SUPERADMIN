@@ -297,9 +297,15 @@ export const api = {
   },
 
   amsShops: (search?: string) =>
-    request<{ data: AdminUser[]; total: number }>(
+    request<{ data: Record<string, unknown>[]; total: number }>(
       'GET',
       `/api/personas/agri-market-seller/shops${search ? `?search=${encodeURIComponent(search)}` : ''}`,
+    ),
+
+  amsList: (feature: 'enquiries' | 'quotations' | 'stock' | 'offers', search?: string) =>
+    request<{ data: Record<string, unknown>[]; total: number }>(
+      'GET',
+      `/api/personas/agri-market-seller/${feature}${search ? `?search=${encodeURIComponent(search)}` : ''}`,
     ),
 };
 

@@ -81,20 +81,61 @@ async def marketplace_orders(request: Request):
 
 @router.get("/personas/agri-market-seller/shops")
 async def ams_shops(request: Request):
-    """Shop profiles are proxied from seller-persona accounts (no dedicated
-    shop entity exists upstream). Read-only until a shop API lands."""
+    """Real seller shop profiles (seller_shop_profiles) with owner identity and
+    moderation status, proxied from the upstream admin AMS endpoint."""
     client = get_http(request)
     headers = pass_through_headers(request)
-    params = {"pageSize": 100}
+    params = {}
     q = request.query_params.get("search")
-    if q:
-        params["q"] = q
-    upstream = await client.get("/v1/admin/users", params=params, headers=headers)
+    status = request.query_params.get("status")
+    if status:
+        params["status"] = status
+    upstream = await client.get("/v1/admin/ams/shops", params=params, headers=headers)
     if upstream.status_code >= 400:
         return Response(content=upstream.content, status_code=upstream.status_code, media_type=upstream.headers.get("content-type", "application/json"))
     payload = upstream.json()
-    sellers = [
-        u for u in (payload.get("data") or [])
-        if str(u.get("primaryProfile") or "").lower() in SHOP_OWNER_PROFILES
-    ]
-    return {"data": sellers, "total": len(sellers)}
+    rows = payload.get("data") or []
+    if q:
+        needle = q.lower()
+        rows = [r for r in rows if needle in str(r.get("shopName", "")).lower() or needle in str(r.get("ownerName", "")).lower() or needle in str(r.get("ownerPhone", ""))]
+    return {"data": rows, "total": len(rows)}
+
+
+async def _proxy_ams_list(request: Request, upstream_path: str):
+    """Shared proxy for the upstream admin AMS list endpoints."""
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    params = {k: v for k, v in request.query_params.items() if k in ("status",)}
+    upstream = await client.get(upstream_path, params=params, headers=headers)
+    if upstream.status_code >= 400:
+        return Response(content=upstream.content, status_code=upstream.status_code, media_type=upstream.headers.get("content-type", "application/json"))
+    payload = upstream.json()
+    rows = payload.get("data") or []
+    q = (request.query_params.get("search") or "").lower()
+    if q:
+        rows = [r for r in rows if any(q in str(v).lower() for v in r.values() if isinstance(v, str))]
+    return {"data": rows, "total": len(rows)}
+
+
+@router.get("/personas/agri-market-seller/enquiries")
+async def ams_enquiries(request: Request):
+    """All product enquiries across AMS shops (proxied from upstream admin)."""
+    return await _proxy_ams_list(request, "/v1/admin/ams/enquiries")
+
+
+@router.get("/personas/agri-market-seller/quotations")
+async def ams_quotations(request: Request):
+    """All quotations across AMS shops (proxied from upstream admin)."""
+    return await _proxy_ams_list(request, "/v1/admin/ams/quotations")
+
+
+@router.get("/personas/agri-market-seller/stock")
+async def ams_stock(request: Request):
+    """Stock movement ledger across AMS shops (proxied from upstream admin)."""
+    return await _proxy_ams_list(request, "/v1/admin/ams/stock")
+
+
+@router.get("/personas/agri-market-seller/offers")
+async def ams_offers(request: Request):
+    """Coupons/offers across AMS shops (proxied from upstream admin)."""
+    return await _proxy_ams_list(request, "/v1/admin/ams/coupons")

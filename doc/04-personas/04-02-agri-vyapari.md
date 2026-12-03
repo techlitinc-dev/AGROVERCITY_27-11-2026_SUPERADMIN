@@ -41,7 +41,7 @@ KPIs: total vyaparis · active this week · requirements posted (30d) · connect
 
 ## Admin actions & audit
 
-None — read-only persona. Every export still requires a mandatory reason via `AuditModal` and is written to the [Audit Log](../07-audit-log.md).
+Requirements moderation (create/edit/approve/reject/delete), mandi-rate approval, trade disputes (resolve/settle) and settlements (mark-paid) run through the operations engine — every mutation requires a reason and is written to the [Audit Log](../07-audit-log.md). Every export also requires a mandatory reason via `AuditModal`.
 
 ## Acceptance criteria
 

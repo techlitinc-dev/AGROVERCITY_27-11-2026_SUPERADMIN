@@ -36,13 +36,13 @@ KPIs: total landlords · land requests posted (30d) · requirement requests rece
 
 ## Admin actions & audit
 
-None — read-only persona. Every export still requires a mandatory reason via `AuditModal` and is written to the [Audit Log](../07-audit-log.md).
+Listing moderation, lease-request accept/decline, arbitrated lease termination (`land_leases.terminate`) and 7/12 document verification run through the operations engine — every mutation requires a reason and is written to the [Audit Log](../07-audit-log.md). Every export also requires a mandatory reason via `AuditModal`.
 
 ## Acceptance criteria
 
 - [ ] Dropdown partitions exactly as above; persona-specific items A–Z.
 - [ ] All 3 views use the shared template, pre-filtered to Farm Landlord.
-- [ ] Read + export only — no mutation actions in this persona.
+- [ ] Mutations only via the audited operations engine (listings, lease requests, lease termination, land-record documents).
 - [ ] Each view exports CSV/JSON (audited).
 
 ## Traceability

@@ -306,11 +306,17 @@ def test_marketplace_products_proxy(client):
     assert r.json()["total"] == 2
 
 
-def test_ams_shows_only_seller_profiles(client):
+def test_ams_shops_proxy_real_shop_profiles(client):
     r = client.get("/api/personas/agri-market-seller/shops", headers=AUTH)
     assert r.status_code == 200
-    # mocked user list has farmer + broker only → no shops
-    assert r.json()["total"] == 0
+    body = r.json()
+    assert body["total"] == 2
+    assert body["data"][0]["shopName"] == "Test Agri Shop"
+    assert body["data"][0]["status"] == "active"
+    # search matches shop/owner/phone across the proxied rows
+    r2 = client.get("/api/personas/agri-market-seller/shops?search=suspended", headers=AUTH)
+    assert r2.json()["total"] == 1
+    assert r2.json()["data"][0]["status"] == "suspended"
 
 
 # --- Per-user activity, logins, sessions, audit trail ---

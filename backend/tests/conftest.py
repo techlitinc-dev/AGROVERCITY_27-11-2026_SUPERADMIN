@@ -80,6 +80,16 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     if path.startswith("/v1/auth/sessions/") and request.method == "DELETE":
         return ok({"ok": True})
 
+    if path == "/v1/admin/ams/shops":
+        rows = [
+            {"id": "u-s1", "shopName": "Test Agri Shop", "ownerName": "Seller One", "ownerPhone": "+919111111111", "deliveryArea": "Pune", "pickupAddress": "Pune Yard", "status": "active", "createdAt": "2026-11-20T00:00:00"},
+            {"id": "u-s2", "shopName": "Suspended Store", "ownerName": "Seller Two", "ownerPhone": "+919222222222", "deliveryArea": "Nashik", "pickupAddress": "Nashik Yard", "status": "suspended", "createdAt": "2026-11-21T00:00:00"},
+        ]
+        st = request.url.params.get("status")
+        if st:
+            rows = [r for r in rows if r["status"] == st]
+        return ok({"data": rows, "total": len(rows)})
+
     if path == "/v1/admin/users" and request.method == "POST":
         if body.get("phone") == "+919000000000":
             return httpx.Response(409, json={"error": {"code": "DUPLICATE", "message": "phone already registered", "fieldErrors": {}}})

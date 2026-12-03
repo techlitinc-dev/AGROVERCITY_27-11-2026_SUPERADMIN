@@ -63,7 +63,8 @@ def test_action_body_constants_and_boolean_coercion(client):
     )
     assert r.status_code == 200
     _m, _p, _h, body = next(c for c in client.calls if "/courses/c-1/review" in c[1])
-    assert body["action"] == "approve"
+    # Upstream /v1/admin/courses/{id}/review accepts only publish|reject.
+    assert body["action"] == "publish"
 
     r2 = client.post(
         "/api/operations/courses_queue/feature",

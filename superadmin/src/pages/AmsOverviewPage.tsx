@@ -5,14 +5,19 @@ import { api, ApiClientError, type AmsOverview } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
 const FEATURE_ITEMS = [
+  { to: 'enquiries', label: 'Enquiry Management' },
   { to: 'products', label: 'My Products' },
+  { to: 'offers', label: 'Offers & Discounts' },
   { to: 'orders', label: 'Orders Received' },
+  { to: 'quotations', label: 'Quotation Management' },
   { to: 'shops', label: 'Shop Profile' },
+  { to: 'stock', label: 'Stock Management' },
 ];
 
 const OPS_ITEMS = [
   { to: '/ops/marketplace_products', label: 'Products (manage — edit, pricing, stock)' },
   { to: '/ops/marketplace_orders', label: 'Orders (refunds)' },
+  { to: '/ops/ams_shops', label: 'Shops (approve / suspend)' },
 ];
 
 const fmtMoney = (n?: number) => (n == null ? '—' : `₹${fmtNum(Math.round(n))}`);

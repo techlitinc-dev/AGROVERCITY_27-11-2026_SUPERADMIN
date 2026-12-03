@@ -62,13 +62,13 @@ KPIs: total vendors · active clients · daily volume (L, today) · monthly bill
 
 ## Admin actions & audit
 
-None — read-only persona (billing figures are never edited from superadmin). Every export still requires a mandatory reason via `AuditModal` and is written to the [Audit Log](../07-audit-log.md).
+Billing figures are never edited directly — corrections flow through audited operations only: bill cancel, payment void, delivery correct/delete, plus client and rate management. Every mutation and export requires a reason and is written to the [Audit Log](../07-audit-log.md).
 
 ## Acceptance criteria
 
 - [ ] Dropdown partitions exactly as above; persona-specific items A–Z (8 items).
 - [ ] All 8 views use the shared template, pre-filtered to Milk Vendor.
-- [ ] Read + export only — billing numbers are never edited from superadmin.
+- [ ] Billing numbers are never edited in place — only cancel/void/correct operations with mandatory reasons.
 - [ ] Each view exports CSV/JSON (audited).
 
 ## Traceability
