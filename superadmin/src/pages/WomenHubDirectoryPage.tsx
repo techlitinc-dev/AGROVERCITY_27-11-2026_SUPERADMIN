@@ -123,7 +123,13 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
   const businessColumns: Column<Row>[] = [
     { key: 'name', label: 'Business', render: (r) => (
       <div>
-        <p className="font-semibold text-slate-900">{s(r.name) || '—'}</p>
+        <button
+          type="button"
+          onClick={() => setDetailId(s(r.id))}
+          className="text-left font-semibold text-emerald-700 hover:underline"
+        >
+          {s(r.name) || '—'}
+        </button>
         <p className="text-[11px] text-slate-400">{s(r.id)}</p>
       </div>
     ) },
