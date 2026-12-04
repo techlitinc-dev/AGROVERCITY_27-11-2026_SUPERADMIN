@@ -8,6 +8,8 @@ const FEATURE_ITEMS = [
   { to: 'home-enterprise-income', label: 'Home Enterprise Income' },
   { to: 'kitchen-garden-planner', label: 'Kitchen Garden Planner' },
   { to: 'business-management', label: 'My Business & Management' },
+  { to: 'businesses', label: 'Businesses Directory' },
+  { to: 'enquiries', label: 'Enquiries Directory' },
 ];
 
 export default function WomenHubOverviewPage() {

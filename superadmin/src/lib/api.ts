@@ -662,6 +662,25 @@ export const womenHubApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<VyapariViewData>('GET', `/api/personas/women-hub/${encodeURIComponent(view)}${suffix}`);
   },
+
+  /** G18 — read-only businesses & enquiries directory. */
+  businesses: (params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/women-hub/businesses${suffix}`);
+  },
+  businessDetail: (businessId: string) =>
+    request<{ business: Record<string, unknown>; recentEnquiries: Record<string, unknown>[] }>(
+      'GET',
+      `/api/personas/women-hub/businesses/${encodeURIComponent(businessId)}`,
+    ),
+  enquiries: (params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<VyapariViewData>('GET', `/api/personas/women-hub/enquiries${suffix}`);
+  },
 };
 
 /* --- Module 05: Common features (cross-persona views) --- */

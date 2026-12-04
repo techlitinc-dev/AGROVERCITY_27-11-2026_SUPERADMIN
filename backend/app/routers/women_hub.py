@@ -161,3 +161,107 @@ async def business_management(request: Request, page: int = 1, pageSize: int = 5
         "pageSize": pageSize,
         "tabsData": tabs,
     }
+
+
+# ---------------------------------------------------------------------------
+# G18 — businesses & enquiries directory (read-only)
+# ---------------------------------------------------------------------------
+
+
+def _relay_error(resp) -> HTTPException:
+    """D10: upstream client errors keep their status + safe message; only
+    upstream 5xx becomes 502 (mirrors operations.py)."""
+    if resp.status_code == 401:
+        return HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    detail = f"upstream returned {resp.status_code}"
+    try:
+        err = resp.json().get("error", {})
+        if isinstance(err, dict):
+            detail = err.get("message") or detail
+    except Exception:
+        pass
+    if 400 <= resp.status_code < 500:
+        return HTTPException(status_code=resp.status_code, detail=str(detail)[:300])
+    return HTTPException(status_code=502, detail=str(detail)[:300])
+
+
+async def _get_or_relay(client, headers, path, **params):
+    resp = await client.request("GET", path, headers=headers, params=params)
+    if resp.status_code >= 400:
+        raise _relay_error(resp)
+    payload = resp.json()
+    if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+        raise HTTPException(status_code=502, detail=payload["error"].get("message", "UPSTREAM_ERROR"))
+    return payload
+
+
+@router.get("/businesses")
+async def businesses_directory(
+    request: Request,
+    q: str = "",
+    status: str = "",
+    category: str = "",
+    district: str = "",
+    page: int = 1,
+    pageSize: int = 50,
+):
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    payload = await _get_or_relay(
+        client, headers, "/v1/admin/women-hub/businesses",
+        q=q, status=status, category=category, district=district,
+        page=page, pageSize=min(pageSize, 100),
+    )
+    rows = _rows(payload)
+    wide = _rows(await _get_or_relay(client, headers, "/v1/admin/women-hub/businesses", page=1, pageSize=100))
+    return {
+        "kpis": {
+            "businesses": len(wide),
+            "active": sum(1 for r in wide if r.get("status") == "active"),
+            "paused": sum(1 for r in wide if r.get("status") == "paused"),
+            "enquiries": sum(int(r.get("enquiryCount") or 0) for r in wide),
+        },
+        "rows": rows,
+        "total": payload.get("total", len(rows)),
+        "page": page,
+        "pageSize": pageSize,
+    }
+
+
+@router.get("/businesses/{business_id}")
+async def business_directory_detail(request: Request, business_id: str):
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    return await _get_or_relay(client, headers, f"/v1/admin/women-hub/businesses/{business_id}")
+
+
+@router.get("/enquiries")
+async def enquiries_directory(
+    request: Request,
+    q: str = "",
+    status: str = "",
+    businessId: str = "",
+    page: int = 1,
+    pageSize: int = 50,
+):
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    payload = await _get_or_relay(
+        client, headers, "/v1/admin/women-hub/enquiries",
+        q=q, status=status, businessId=businessId,
+        page=page, pageSize=min(pageSize, 100),
+    )
+    rows = _rows(payload)
+    wide = _rows(await _get_or_relay(client, headers, "/v1/admin/women-hub/enquiries", page=1, pageSize=100))
+    return {
+        "kpis": {
+            "enquiries": len(wide),
+            "pending": sum(1 for r in wide if (r.get("status") or "pending") == "pending"),
+            "responded": sum(1 for r in wide if r.get("status") == "responded"),
+            "responded30d": sum(1 for r in wide if _in_last_days(r.get("respondedAt"), 30)),
+        },
+        "rows": rows,
+        "total": payload.get("total", len(rows)),
+        "page": page,
+        "pageSize": pageSize,
+    }

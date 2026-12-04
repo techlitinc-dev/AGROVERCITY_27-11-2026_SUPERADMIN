@@ -1,6 +1,6 @@
 # Module 04.09 — Persona: Women Hub
 
-> Source: `superadmin_modules.md` §4.4.9 · Module 4 of 7 · Pages: 1 overview + 3 feature views = 4
+> Source: `superadmin_modules.md` §4.4.9 · Module 4 of 7 · Pages: 1 overview + 3 feature views + 2 read-only directories (G18) = 6
 > Shared anatomy & theme: [README](../README.md) §3–4 · Design rules: [README](../README.md) §2
 
 ## Purpose
@@ -14,7 +14,7 @@ Data-analyst module for the Women Hub persona: 1 overview page + 3 persona-speci
 KPIs: total women-hub users · active enterprises · income recorded (30d) · kitchen gardens active · business ledger entries (30d). Recent records strip + trend.
 
 **Persona dropdown menu** (two partitions):
-- **PERSONA-SPECIFIC FEATURES**: Home Enterprise Income · Kitchen Garden Planner · My Business & Management
+- **PERSONA-SPECIFIC FEATURES**: Home Enterprise Income · Kitchen Garden Planner · My Business & Management · Businesses Directory · Enquiries Directory
 - **COMMON FEATURES**: 16 hubs pre-filtered to Women Hub.
 
 ## Feature views
@@ -37,6 +37,18 @@ KPIs: total women-hub users · active enterprises · income recorded (30d) · ki
   - **Remaining-payment ledger**: customer · amount due · since · last reminder. Filters: ageing bucket.
   - **Cash-payment ledger**: date · customer · amount · received by. Filters: date, customer.
 - Note: ledgers include customer profit/loss, remaining-payment and cash-payment ledgers per `superadmin_modules.md` §4.4.9.
+
+### Businesses Directory (G18)
+- Route: `/personas/women-hub/businesses`
+- Read-only directory of every women-hub business: name · owner · category · location summary · status (active/paused) · product count · enquiry count · created date · business ID.
+- KPIs: businesses · active · paused · enquiries received. Search across name/owner/category/area; status filter; paginated (50/page); row opens a detail modal (full administrative summary + recent enquiries) with a "view all enquiries" deep link.
+- Backed by `GET /v1/admin/women-hub/businesses` + `GET /v1/admin/women-hub/businesses/{id}` (explicit field allowlist — no coordinates, photos or credential fields).
+
+### Enquiries Directory (G18)
+- Route: `/personas/women-hub/enquiries` (deep-linkable `?businessId=` filter)
+- Read-only directory of every requirement/enquiry: business (joined) · enquirer · product · message · status (pending/responded) · response · received/responded timestamps.
+- KPIs: enquiries · pending · responded · responded (30d). Search across enquirer/business/product/message; status filter; paginated.
+- Backed by `GET /v1/admin/women-hub/enquiries`.
 
 ## Admin actions & audit
 

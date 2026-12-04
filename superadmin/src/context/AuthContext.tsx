@@ -23,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         setUser(await api.me());
+        setBootstrapping(false);
         return;
       } catch {
         // fall through to refresh
@@ -33,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const renewed = await api.refresh(refreshToken);
           persistSession(renewed.accessToken, renewed.refreshToken);
           setUser(await api.me());
+          setBootstrapping(false);
           return;
         } catch {
           // refresh failed — clear and stay logged out

@@ -29,6 +29,7 @@ import UsersDirectoryPage from './pages/UsersDirectoryPage';
 import VyapariOverviewPage from './pages/VyapariOverviewPage';
 import VyapariViewPage from './pages/VyapariViewPage';
 import WomenHubOverviewPage from './pages/WomenHubOverviewPage';
+import WomenHubDirectoryPage from './pages/WomenHubDirectoryPage';
 import WomenHubViewPage from './pages/WomenHubViewPage';
 
 export default function App() {
@@ -69,6 +70,8 @@ export default function App() {
         <Route path="/personas/transporter" element={<TransporterOverviewPage />} />
         <Route path="/personas/transporter/:view" element={<TransporterViewPage />} />
         <Route path="/personas/women-hub" element={<WomenHubOverviewPage />} />
+        <Route path="/personas/women-hub/businesses" element={<WomenHubDirectoryPage view="businesses" />} />
+        <Route path="/personas/women-hub/enquiries" element={<WomenHubDirectoryPage view="enquiries" />} />
         <Route path="/personas/women-hub/:view" element={<WomenHubViewPage />} />
         <Route path="/personas/:personaKey" element={<PersonaOpsHome />} />
         <Route path="/profile" element={<ProfilePage />} />

@@ -177,3 +177,67 @@ def test_ledger_customer_create(client):
     assert r.status_code == 200
     _m, path, _h, body = next(c for c in client.calls if c[0] == "POST" and "/ledgers/customers" in c[1])
     assert body["name"] == "Chaya"
+
+
+# ---------------------------------------------------- G18: women hub directory
+
+def test_women_hub_businesses_directory(client):
+    r = client.get("/api/personas/women-hub/businesses", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["kpis"] == {"businesses": 2, "active": 1, "paused": 1, "enquiries": 3}
+    assert body["total"] == 2
+    row = next(r_ for r_ in body["rows"] if r_["id"] == "wb-1")
+    assert row["ownerName"] == "Sunita Deshmukh"
+    assert row["enquiryCount"] == 2
+    for absent in ("lat", "lng", "photo"):
+        assert absent not in row
+
+
+def test_women_hub_businesses_filters(client):
+    r = client.get("/api/personas/women-hub/businesses", params={"status": "paused"}, headers=AUTH)
+    assert [r_["id"] for r_ in r.json()["rows"]] == ["wb-2"]
+    # KPIs stay overall (computed from the unfiltered wide fetch)
+    assert r.json()["kpis"]["businesses"] == 2
+    r = client.get("/api/personas/women-hub/businesses", params={"q": "papad"}, headers=AUTH)
+    assert [r_["id"] for r_ in r.json()["rows"]] == ["wb-1"]
+
+
+def test_women_hub_business_detail(client):
+    r = client.get("/api/personas/women-hub/businesses/wb-1", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["business"]["enquiryCount"] == 2
+    assert body["recentEnquiries"][0]["businessName"] == "Sunita Papad Udyog"
+
+
+def test_women_hub_business_detail_404_relayed(client):
+    """D10: an upstream 404 keeps its status — never becomes a 502."""
+    r = client.get("/api/personas/women-hub/businesses/wb-missing", headers=AUTH)
+    assert r.status_code == 404
+    assert "not found" in r.json()["detail"].lower()
+
+
+def test_women_hub_enquiries_directory(client):
+    r = client.get("/api/personas/women-hub/enquiries", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["kpis"]["enquiries"] == 2
+    assert body["kpis"]["pending"] == 1
+    assert body["kpis"]["responded"] == 1
+    assert body["kpis"]["responded30d"] == 1
+    row = next(r_ for r_ in body["rows"] if r_["id"] == "enq-1")
+    assert row["businessName"] == "Sunita Papad Udyog"
+    assert row["fromName"] == "Ram Patil"
+
+
+def test_women_hub_enquiries_filters(client):
+    r = client.get("/api/personas/women-hub/enquiries", params={"status": "responded"}, headers=AUTH)
+    assert [r_["id"] for r_ in r.json()["rows"]] == ["enq-2"]
+    r = client.get("/api/personas/women-hub/enquiries", params={"businessId": "wb-1"}, headers=AUTH)
+    assert [r_["id"] for r_ in r.json()["rows"]] == ["enq-1"]
+
+
+def test_women_hub_directory_requires_auth(client):
+    for path in ("/api/personas/women-hub/businesses", "/api/personas/women-hub/enquiries"):
+        assert client.get(path).status_code == 401

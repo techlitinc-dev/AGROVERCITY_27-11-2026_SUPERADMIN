@@ -675,6 +675,44 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
             {"id": "tp-2", "fare": 5200, "expenseTotalRupees": 5600, "expenseTotals": {"diesel": 4800, "tolls": 500, "driver": 300}, "profitRupees": -400, "marginPct": -7.7, "status": "delivered", "createdAt": "2026-11-24T06:00:00+00:00"},
         ], "total": 2})
 
+    if path == "/v1/admin/women-hub/businesses" and request.method == "GET":
+        if auth != "Bearer at-1":
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "missing or invalid token"}})
+        rows = [
+            {"id": "wb-1", "name": "Sunita Papad Udyog", "ownerUid": "u-1", "ownerName": "Sunita Deshmukh", "category": "Food Processing", "serviceArea": "Pimpri", "location": "Pimpri, Pune", "village": "Pimpri", "district": "Pune", "status": "active", "ratingAvg": 4.5, "ratingCount": 3, "createdAt": "2026-11-01T00:00:00+00:00", "enquiryCount": 2, "productCount": 1},
+            {"id": "wb-2", "name": "Meena Boutique", "ownerUid": "u-2", "ownerName": "Meena Joshi", "category": "Tailoring", "serviceArea": "Wakad", "location": "Wakad, Pune", "village": "Wakad", "district": "Pune", "status": "paused", "ratingAvg": 0.0, "ratingCount": 0, "createdAt": "2026-12-01T00:00:00+00:00", "enquiryCount": 1, "productCount": 0},
+        ]
+        if request.url.params.get("status"):
+            rows = [r for r in rows if r["status"] == request.url.params["status"]]
+        if request.url.params.get("q"):
+            needle = request.url.params["q"].lower()
+            rows = [r for r in rows if needle in (r["name"] + r["ownerName"] + r["category"]).lower()]
+        return ok({"data": rows, "total": len(rows), "page": 1, "pageSize": 50})
+
+    if path.startswith("/v1/admin/women-hub/businesses/") and request.method == "GET":
+        if auth != "Bearer at-1":
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "missing or invalid token"}})
+        bid = path.rsplit("/", 1)[-1]
+        if bid == "wb-missing":
+            return httpx.Response(404, json={"error": {"code": "NOT_FOUND", "message": "business not found"}})
+        return ok({
+            "business": {"id": bid, "name": "Sunita Papad Udyog", "ownerName": "Sunita Deshmukh", "category": "Food Processing", "status": "active", "description": "Home-made papad", "productCount": 1, "enquiryCount": 2, "pendingEnquiries": 1, "respondedEnquiries": 1, "createdAt": "2026-11-01T00:00:00+00:00"},
+            "recentEnquiries": [{"id": "enq-1", "businessId": bid, "businessName": "Sunita Papad Udyog", "fromName": "Ram Patil", "productName": "Masala Papad", "quantity": "5 kg", "message": "Rate?", "status": "pending", "response": None, "createdAt": "2026-12-02T00:00:00+00:00"}],
+        })
+
+    if path == "/v1/admin/women-hub/enquiries" and request.method == "GET":
+        if auth != "Bearer at-1":
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "missing or invalid token"}})
+        rows = [
+            {"id": "enq-2", "businessId": "wb-2", "businessName": "Meena Boutique", "fromUid": "u-f2", "fromName": "Bala Farmer", "productName": "", "quantity": "", "message": "Blouse stitching charges?", "status": "responded", "response": "\u20b9300 plain", "createdAt": "2026-12-03T00:00:00+00:00", "respondedAt": "2026-12-03T06:00:00+00:00"},
+            {"id": "enq-1", "businessId": "wb-1", "businessName": "Sunita Papad Udyog", "fromUid": "u-f1", "fromName": "Ram Patil", "productName": "Masala Papad", "quantity": "5 kg", "message": "Rate for 5 kg?", "status": "pending", "response": None, "createdAt": "2026-12-02T00:00:00+00:00"},
+        ]
+        if request.url.params.get("status"):
+            rows = [r for r in rows if r["status"] == request.url.params["status"]]
+        if request.url.params.get("businessId"):
+            rows = [r for r in rows if r["businessId"] == request.url.params["businessId"]]
+        return ok({"data": rows, "total": len(rows), "page": 1, "pageSize": 50})
+
     if path == "/v1/admin/women-hub/income" and request.method == "GET":
         return ok({"data": [
             {"id": "wi-1", "ownerUid": "u-1", "enterpriseName": "Pickle Unit", "category": "pickles", "month": "2026-11", "revenuePaisa": 50000, "costPaisa": 30000, "profitPaisa": 20000, "updatedAt": "2026-11-28T06:00:00+00:00"},
