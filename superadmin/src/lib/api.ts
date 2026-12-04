@@ -476,6 +476,7 @@ export interface OpsAction {
   fields: OpsActionField[];
   confirm: boolean;
   tone: string;
+  auditHeader?: boolean; // upstream requires an audit reason for this action
   creates: boolean; // no row target — the action creates something new
 }
 

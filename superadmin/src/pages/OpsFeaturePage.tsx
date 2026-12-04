@@ -108,6 +108,10 @@ export function OpsActionModal({
 
   const reasonKeys = new Set(['reason', 'note', 'resolution', 'resolutionnotes']);
   const reasonFieldKey = action.fields.find((f) => reasonKeys.has(f.key.toLowerCase()))?.key;
+  // Audited actions are refused upstream without a reason (X-Audit-Reason) —
+  // require it here so the operator gets a clear inline prompt instead of a
+  // failed request.
+  const auditReasonRequired = Boolean(action.auditHeader);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -162,6 +166,7 @@ export function OpsActionModal({
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                 placeholder={f.placeholder}
                 rows={3}
+                required={f.required || (auditReasonRequired && f.key === reasonFieldKey)}
                 className="input-field"
               />
             ) : f.kind === 'boolean' ? (
@@ -180,6 +185,7 @@ export function OpsActionModal({
                 value={values[f.key] ?? ''}
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                 placeholder={f.placeholder}
+                required={f.required || (auditReasonRequired && f.key === reasonFieldKey)}
                 className="input-field"
               />
             )}
@@ -190,8 +196,16 @@ export function OpsActionModal({
           <label className="block">
             <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-700">
               Note for the audit log
+              {auditReasonRequired && <span className="text-red-500"> *</span>}
             </span>
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="input-field" placeholder="Why is this being done? Recorded in the audit log." />
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              required={auditReasonRequired}
+              className="input-field"
+              placeholder="Why is this being done? Recorded in the audit log."
+            />
           </label>
         )}
 

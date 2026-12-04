@@ -1809,6 +1809,7 @@ def _serialize_action(a: Action) -> dict:
     return {
         "key": a.key,
         "label": a.label,
+        "path": a.path,
         "fields": [f.__dict__ for f in a.fields],
         "confirm": a.confirm,
         "tone": a.tone,
