@@ -38,11 +38,11 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'plans30d', label: 'Plans generated (30d)' },
       { key: 'uniqueFarmers', label: 'Unique farmers' },
       { key: 'topCrop', label: 'Top planned crop' },
-      { key: 'avgSteps', label: 'Avg plan steps' },
+      { key: 'avgSteps', label: 'Avg plan tasks' },
     ],
     columns: [
       { key: 'createdAt', label: 'Date', kind: 'date' },
-      { key: 'userId', label: 'Farmer', kind: 'text' },
+      { key: '_user', label: 'Farmer', kind: 'farmer' },
       { key: 'crop', label: 'Crop', kind: 'text' },
       { key: 'season', label: 'Season', kind: 'badge' },
       { key: 'areaAcres', label: 'Land (acres)', kind: 'num' },
@@ -120,7 +120,7 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
   },
   crops: {
     title: 'My Crops',
-    description: 'Crop registrations by farmers — add, edit stage/area, or remove.',
+    description: 'All crop registrations by farmers (manual entries + confirmed AI plans) — add, edit stage/area, or remove.',
     opsFeature: 'farmer_crop_cycles',
     kpis: [
       { key: 'registered', label: 'Crops registered' },
@@ -129,8 +129,9 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'harvested', label: 'Harvested' },
     ],
     columns: [
-      { key: 'userId', label: 'Farmer', kind: 'text' },
+      { key: '_user', label: 'Farmer', kind: 'farmer' },
       { key: 'crop', label: 'Crop', kind: 'text' },
+      { key: 'source', label: 'Source', kind: 'badge' },
       { key: 'areaAcres', label: 'Area (acres)', kind: 'num' },
       { key: 'plannedDate', label: 'Sowing date', kind: 'date' },
       { key: 'stage', label: 'Stage', kind: 'badge' },

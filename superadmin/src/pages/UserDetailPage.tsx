@@ -209,10 +209,13 @@ function UserActivityModal({
             renderItem={(a: UserActivityEntry) => (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
                 <div>
-                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700">
-                    {a.eventType}
-                  </span>
-                  <span className="ml-2 text-slate-500">{[a.category, a.resource].filter(Boolean).join(' · ')}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700">
+                      {a.eventType.replace(/_/g, ' ')}
+                    </span>
+                    {a.summary && <span className="font-medium text-slate-800">{a.summary}</span>}
+                  </div>
+                  <span className="mt-0.5 block text-[11px] text-slate-400">{[a.category, a.resource].filter(Boolean).join(' · ')}</span>
                 </div>
                 <span className="text-slate-500">
                   {fmtDateTime(a.timestamp)}

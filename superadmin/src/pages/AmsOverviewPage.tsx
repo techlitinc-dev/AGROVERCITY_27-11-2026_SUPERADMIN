@@ -121,12 +121,36 @@ export default function AmsOverviewPage() {
             <p className="text-xs text-red-600">{data.products.error}</p>
           ) : data?.products.recent.length ? (
             <ul className="space-y-2">
-              {data.products.recent.map((p) => (
-                <li key={String(p.id)} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                  <span className="font-semibold text-slate-700">{String(p.name ?? p.title ?? '—')}</span>
-                  <span className="text-slate-400">{String(p.category ?? '')}</span>
-                </li>
-              ))}
+              {data.products.recent.map((p) => {
+                const name = String(p.name ?? p.title ?? '—');
+                const stock = Number(p.stockQty ?? p.stock ?? 0);
+                const out = stock <= 0;
+                const listed = p.createdAt ? new Date(String(p.createdAt)).toLocaleDateString('en-IN') : '';
+                return (
+                  <li key={String(p.id)}>
+                    <Link
+                      to={`/personas/agri-market-seller/products?search=${encodeURIComponent(name)}`}
+                      className="block rounded-xl bg-slate-50 px-3 py-2 text-xs transition hover:bg-emerald-50"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800">{name}</span>
+                        <span className="shrink-0 font-bold text-slate-900">{fmtMoney(Number(p.price ?? p.mrp ?? 0))}</span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>
+                          {[String(p.category ?? ''), String(p.shopName ?? p.sellerName ?? '')].filter(Boolean).join(' · ')}
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <span className={out ? 'font-semibold text-red-600' : 'text-emerald-700'}>
+                            {out ? 'Out of stock' : `Stock: ${fmtNum(stock)}`}
+                          </span>
+                          {listed && <span className="text-slate-400">{listed}</span>}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="text-xs text-slate-400">No products listed yet.</p>

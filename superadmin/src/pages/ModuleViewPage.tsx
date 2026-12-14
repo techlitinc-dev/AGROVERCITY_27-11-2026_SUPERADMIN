@@ -95,12 +95,12 @@ function cell(row: Row, key: string, kind: string) {
   }
   if (kind === 'farmer') {
     const u = (row._user ?? {}) as Record<string, unknown>;
-    const label = s(u.name) || s(row.userId) || s(row.farmerId);
-    const persona = s(u.persona);
+    const label = s(u.name) || s(row.farmerName) || s(row.userId) || s(row.farmerId);
+    const sub = [s(u.persona), s(u.phone) || s(row.farmerPhone)].filter(Boolean).join(' · ');
     return (
       <div>
         <p className="font-semibold text-slate-900">{label || '—'}</p>
-        {persona && <p className="text-[11px] text-slate-400">{persona}</p>}
+        {sub && <p className="text-[11px] text-slate-400">{sub}</p>}
       </div>
     );
   }

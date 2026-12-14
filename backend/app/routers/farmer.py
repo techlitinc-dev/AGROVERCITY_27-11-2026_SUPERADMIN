@@ -6,6 +6,7 @@ use the new /v1/admin/crop-cycles endpoint. KPIs per doc
 04-personas/04-05-farmer.md; mutations via the audited operations engine.
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -67,6 +68,58 @@ def _diag_text(row: dict) -> str:
     return str(d or "")
 
 
+async def _user_directory(client, headers) -> dict[str, dict]:
+    users: list[dict] = []
+    page = 1
+    while page <= 20:
+        payload = await _get(client, headers, "/v1/admin/users", page=page, pageSize=100)
+        batch = _rows(payload)
+        users.extend(batch)
+        total = payload.get("total")
+        if not batch or (isinstance(total, int) and len(users) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return {str(u["id"]): u for u in users if u.get("id")}
+
+
+def _enrich_crops(rows: list[dict], users: dict[str, dict]) -> list[dict]:
+    enriched = []
+    for row in rows:
+        uid = str(row.get("userId") or row.get("farmerId") or "")
+        user = users.get(uid) or {}
+        details = row.get("planDetails") if isinstance(row.get("planDetails"), dict) else {}
+        area = row.get("areaAcres")
+        if not isinstance(area, (int, float)) or area <= 0:
+            for candidate in (details.get("areaAcres"), details.get("plotSizeAcres"), user.get("landAreaAcres")):
+                if isinstance(candidate, (int, float)) and candidate > 0:
+                    area = candidate
+                    break
+        stage = row.get("stage") or row.get("status")
+        enriched.append({
+            **row,
+            "areaAcres": area,
+            "stage": stage,
+            "source": "AI Plan" if row.get("fromPlanner") else "Manual",
+            "farmerName": user.get("name") or "",
+            "farmerPhone": user.get("phone") or "",
+            "_user": {
+                "id": uid,
+                "name": user.get("name") or "",
+                "phone": user.get("phone") or "",
+                "persona": user.get("primaryProfile") or user.get("activeProfile") or "farmer",
+            },
+        })
+    return enriched
+
+
+def _plan_step_count(row: dict) -> int | None:
+    plan = row.get("planDetails")
+    if not isinstance(plan, dict):
+        return None
+    steps = plan.get("steps") if isinstance(plan.get("steps"), list) else plan.get("tasks")
+    return len(steps) if isinstance(steps, list) else None
+
+
 @router.get("/overview")
 async def overview(request: Request):
     client = get_http(request)
@@ -99,17 +152,20 @@ async def overview(request: Request):
 async def ai_crop_plan(request: Request, crop: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/crop-cycles", planner="true", crop=crop, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="true", page=1, pageSize=100))
+    payload, users = await asyncio.gather(
+        _get(client, headers, "/v1/admin/crop-cycles", planner="true", crop=crop, page=page, pageSize=pageSize),
+        _user_directory(client, headers),
+    )
+    rows = _enrich_crops(_rows(payload), users)
+    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="true", page=1, pageSize=100)), users)
     crop_counts: dict[str, int] = {}
     step_counts = []
     for r in wide:
         key = str(r.get("crop") or "—")
         crop_counts[key] = crop_counts.get(key, 0) + 1
-        plan = r.get("planDetails")
-        if isinstance(plan, dict) and isinstance(plan.get("steps"), list):
-            step_counts.append(len(plan["steps"]))
+        n = _plan_step_count(r)
+        if n is not None:
+            step_counts.append(n)
     top = max(crop_counts, key=crop_counts.get) if crop_counts else None
     return {
         "kpis": {
@@ -241,12 +297,21 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
 
 
 @router.get("/crops")
-async def crops(request: Request, crop: str = "", stage: str = "", page: int = 1, pageSize: int = 50):
+async def crops(request: Request, crop: str = "", stage: str = "", source: str = "", page: int = 1, pageSize: int = 50):
+    """All farmer crop cycles — both manual registrations and confirmed AI plans
+    (Android confirms plans with fromPlanner=True, so planner=false hid them)."""
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/crop-cycles", planner="false", crop=crop, stage=stage, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="false", page=1, pageSize=100))
+    payload, users = await asyncio.gather(
+        _get(client, headers, "/v1/admin/crop-cycles", crop=crop, stage=stage, page=page, pageSize=pageSize),
+        _user_directory(client, headers),
+    )
+    rows = _enrich_crops(_rows(payload), users)
+    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", page=1, pageSize=100)), users)
+    if source in ("planner", "manual"):
+        want_planner = source == "planner"
+        rows = [r for r in rows if bool(r.get("fromPlanner")) is want_planner]
+        wide = [r for r in wide if bool(r.get("fromPlanner")) is want_planner]
     growing = sum(1 for r in wide if str(r.get("stage") or r.get("status") or "").lower() == "growing")
     harvested = sum(1 for r in wide if str(r.get("stage") or r.get("status") or "").lower() in ("harvested", "completed"))
     return {
@@ -257,7 +322,7 @@ async def crops(request: Request, crop: str = "", stage: str = "", page: int = 1
             "harvested": harvested,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
+        "total": len(rows) if source else payload.get("total", len(rows)),
         "page": page,
         "pageSize": pageSize,
     }

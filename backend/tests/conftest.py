@@ -366,9 +366,13 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
 
     if path == "/v1/admin/marketplace/products":
         return ok({"data": [
-            {"id": "p-1", "name": "Tomato", "category": "Vegetables", "price": 40, "stockQty": 10, "status": "live"},
-            {"id": "p-2", "name": "Onion", "category": "Vegetables", "price": 30, "stockQty": 0, "status": "live"},
-        ], "total": 2, "page": 1, "pageSize": 5})
+            # Android POST /v1/my-products shape: title/mrp/discountedPrice/stock, no status.
+            {"id": "p-1", "title": "Organic Vermicompost 5kg", "category": "Organic Inputs", "unit": "bag", "mrp": 500, "discountedPrice": 450, "stock": 20, "lowStockThreshold": 5, "sellerId": "u-s1", "sellerName": "Seller One", "createdAt": "2026-12-10T08:00:00+00:00"},
+            {"id": "p-2", "title": "Neem Oil 1L", "category": "Organic Inputs", "unit": "litre", "mrp": 300, "discountedPrice": 300, "stock": 0, "sellerId": "u-s2", "sellerName": "Seller Two", "createdAt": "2026-12-09T08:00:00+00:00"},
+            {"id": "p-3", "title": "Tomato Seeds", "category": "Seeds", "unit": "pack", "mrp": 100, "discountedPrice": 90, "stock": 3, "lowStockThreshold": 5, "sellerId": "u-s1", "sellerName": "Seller One", "createdAt": "2026-12-08T08:00:00+00:00"},
+            # Agri Vyapari product — must never leak into AMS views.
+            {"id": "p-4", "title": "DAP Fertiliser 50kg", "category": "Fertilisers", "unit": "bag", "mrp": 1350, "discountedPrice": 1300, "stock": 100, "sellerId": "u-2", "sellerName": "Broker Vijay", "createdAt": "2026-12-11T08:00:00+00:00"},
+        ], "total": 4, "page": 1, "pageSize": 100})
 
     if path == "/v1/admin/marketplace/orders":
         return ok({"data": [], "total": 0, "page": 1, "pageSize": 5})

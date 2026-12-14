@@ -7,6 +7,7 @@ upstream audit log records the operator's reason as well.
 """
 
 import asyncio
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Request
@@ -136,11 +137,252 @@ async def user_detail(user_id: str, request: Request):
 USER_PAGE_PARAMS = ("page", "limit", "pageSize")
 
 
+def _list_from(payload, *keys: str) -> list[dict]:
+    if isinstance(payload, list):
+        return [r for r in payload if isinstance(r, dict)]
+    if not isinstance(payload, dict):
+        return []
+    for k in keys:
+        if isinstance(payload.get(k), list):
+            return [r for r in payload[k] if isinstance(r, dict)]
+    return []
+
+
+def _sort_ts(value) -> datetime:
+    if isinstance(value, str) and value:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _belongs(row: dict, user_id: str, *keys: str) -> bool:
+    return any(str(row.get(k) or "") == user_id for k in keys)
+
+
+def _diag_label(value) -> str:
+    if isinstance(value, dict):
+        return str(value.get("label") or value.get("disease") or value.get("issue") or "scan")
+    return str(value or "scan")
+
+
 @router.get("/users/{user_id}/activities")
 async def user_activities(user_id: str, request: Request):
-    """Itemized per-user activity log — every event, paginated upstream."""
-    params = {k: v for k, v in request.query_params.items() if k in USER_PAGE_PARAMS}
-    return await _proxy(request, "GET", f"/v1/admin/users/{user_id}/activities", params=params or None)
+    """Unified per-user activity timeline: merges upstream system events with the
+    user's real records (logins, crops, lots, bookings, land, scans, diary, orders)
+    so Android/web actions are visible without requiring client-side event logging."""
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    page = max(1, int(request.query_params.get("page") or 1))
+    limit = min(100, max(1, int(request.query_params.get("limit") or request.query_params.get("pageSize") or 20)))
+
+    async def safe(path: str):
+        try:
+            resp = await client.get(path, headers=headers)
+            return resp.json() if resp.status_code < 400 else {}
+        except Exception:
+            return {}
+
+    system_raw, logins_raw, crops_raw, lots_raw, trips_raw, eq_raw, land_raw, scans_raw, diary_raw, orders_raw = await asyncio.gather(
+        safe(f"/v1/admin/users/{user_id}/activities?page=1&limit=100"),
+        safe(f"/v1/admin/users/{user_id}/logins?page=1&limit=50"),
+        safe(f"/v1/admin/crop-cycles?farmerId={user_id}&page=1&pageSize=100"),
+        safe("/v1/admin/lots?page=1&pageSize=100"),
+        safe("/v1/admin/transport/bookings?page=1&pageSize=100"),
+        safe("/v1/admin/equipment/bookings?status=all&page=1&pageSize=100"),
+        safe("/v1/admin/land/lease-requests?page=1&pageSize=100"),
+        safe("/v1/admin/advisory/scans?page=1&pageSize=100"),
+        safe("/v1/admin/diary/entries?page=1&pageSize=100"),
+        safe("/v1/admin/marketplace/orders?page=1&pageSize=100"),
+    )
+
+    events: list[dict] = []
+
+    for a in _list_from(system_raw, "activities", "data", "items"):
+        events.append({
+            "id": str(a.get("id") or ""),
+            "timestamp": a.get("timestamp") or a.get("createdAt") or "",
+            "eventType": a.get("eventType") or "SYSTEM_EVENT",
+            "category": a.get("category") or "system",
+            "resource": a.get("resource") or "",
+            "ipAddress": a.get("ipAddress"),
+            "summary": a.get("summary") or "",
+            "payload": a.get("payload"),
+        })
+
+    for l in _list_from(logins_raw, "logins", "data"):
+        if str(l.get("status") or "SUCCESS").upper() not in ("SUCCESS", "OK"):
+            continue
+        device = str(l.get("device") or "device")
+        method = str(l.get("authMethod") or "login")
+        events.append({
+            "id": f"login-{l.get('id')}",
+            "timestamp": l.get("timestamp") or l.get("createdAt") or "",
+            "eventType": "LOGIN_SUCCESS",
+            "category": "auth",
+            "resource": "session",
+            "ipAddress": l.get("ipAddress"),
+            "summary": f"Logged in via {method} on {device}",
+            "payload": l,
+        })
+
+    for c in _list_from(crops_raw, "data", "items"):
+        if not _belongs(c, user_id, "userId", "farmerId"):
+            continue
+        crop = str(c.get("crop") or c.get("name") or "crop")
+        season = str(c.get("season") or "")
+        area = c.get("areaAcres")
+        origin = "AI Plan" if c.get("fromPlanner") else "Manual"
+        bits = [f"Registered crop {crop}" + (f" ({season})" if season else "")]
+        if isinstance(area, (int, float)) and area > 0:
+            bits.append(f"{area:g} acres")
+        bits.append(origin)
+        cid = str(c.get("id") or c.get("cycleId") or f"{c.get('crop')}_{c.get('season')}")
+        created = c.get("createdAt") or ""
+        events.append({
+            "id": f"crop-{cid}",
+            "timestamp": created,
+            "eventType": "CROP_REGISTERED",
+            "category": "crops",
+            "resource": "crop_cycles",
+            "summary": " · ".join(bits),
+            "payload": c,
+        })
+        updated = c.get("updatedAt")
+        if updated and updated != created:
+            stage = c.get("stage") or c.get("status") or ""
+            events.append({
+                "id": f"crop-upd-{cid}-{updated}",
+                "timestamp": updated,
+                "eventType": "CROP_UPDATED",
+                "category": "crops",
+                "resource": "crop_cycles",
+                "summary": f"Updated crop {crop}" + (f" · stage: {stage}" if stage else ""),
+                "payload": c,
+            })
+
+    for lot in _list_from(lots_raw, "data", "items"):
+        if not _belongs(lot, user_id, "farmerId", "userId", "ownerId"):
+            continue
+        crop = str(lot.get("crop") or "produce")
+        qty = lot.get("quantityQuintals") or lot.get("quantityQuintal")
+        rate = lot.get("expectedRate") or lot.get("expectedPricePerQuintal")
+        detail = f"{crop}" + (f" · {qty:g} q" if isinstance(qty, (int, float)) else "") + (f" @ ₹{rate:g}/q" if isinstance(rate, (int, float)) else "")
+        events.append({
+            "id": f"lot-{lot.get('id')}",
+            "timestamp": lot.get("createdAt") or "",
+            "eventType": "LOT_CREATED",
+            "category": "marketplace",
+            "resource": "produce_lots",
+            "summary": f"Listed produce {detail} · {lot.get('status') or 'created'}",
+            "payload": lot,
+        })
+
+    for b in _list_from(trips_raw, "data", "items"):
+        if not _belongs(b, user_id, "userId", "farmerId"):
+            continue
+        route = f"{b.get('pickup') or 'pickup'} → {b.get('drop') or 'drop'}"
+        events.append({
+            "id": f"trip-{b.get('id')}",
+            "timestamp": b.get("createdAt") or "",
+            "eventType": "VEHICLE_BOOKING",
+            "category": "transport",
+            "resource": "transport_bookings",
+            "summary": f"Vehicle booking {route} · {b.get('status') or 'requested'}",
+            "payload": b,
+        })
+
+    for b in _list_from(eq_raw, "data", "items"):
+        if not _belongs(b, user_id, "userId", "farmerId"):
+            continue
+        name = str(b.get("equipmentName") or b.get("equipmentId") or "equipment")
+        events.append({
+            "id": f"eq-{b.get('id')}",
+            "timestamp": b.get("createdAt") or "",
+            "eventType": "EQUIPMENT_BOOKING",
+            "category": "equipment",
+            "resource": "equipment_bookings",
+            "summary": f"Booked {name}" + (f" on {b.get('date')}" if b.get("date") else "") + f" · {b.get('status') or 'pending'}",
+            "payload": b,
+        })
+
+    for lr in _list_from(land_raw, "data", "items"):
+        if not _belongs(lr, user_id, "farmerId", "userId", "tenantId", "requesterId"):
+            continue
+        tenure = lr.get("durationMonths")
+        crop = lr.get("intendedCrop") or ""
+        summary = "Land lease request" + (f" ({tenure} mo)" if tenure else "") + (f" · {crop}" if crop else "") + f" · {lr.get('status') or 'pending'}"
+        events.append({
+            "id": f"land-{lr.get('id')}",
+            "timestamp": lr.get("createdAt") or "",
+            "eventType": "LAND_REQUEST",
+            "category": "land",
+            "resource": "land_lease_requests",
+            "summary": summary,
+            "payload": lr,
+        })
+
+    for s in _list_from(scans_raw, "data", "items"):
+        if not _belongs(s, user_id, "farmerId", "userId"):
+            continue
+        sid = s.get("scanId") or s.get("id")
+        events.append({
+            "id": f"scan-{sid}",
+            "timestamp": s.get("createdAt") or "",
+            "eventType": "CROP_SCAN",
+            "category": "advisory",
+            "resource": "disease_scans",
+            "summary": f"AI crop scan · {_diag_label(s.get('diagnosis'))}",
+            "payload": s,
+        })
+
+    for d in _list_from(diary_raw, "data", "items"):
+        if not _belongs(d, user_id, "userId"):
+            continue
+        events.append({
+            "id": f"diary-{d.get('id')}",
+            "timestamp": d.get("createdAt") or d.get("date") or "",
+            "eventType": "DIARY_ENTRY",
+            "category": "diary",
+            "resource": "diary_entries",
+            "summary": f"Diary entry: {d.get('title') or d.get('category') or 'note'}",
+            "payload": d,
+        })
+
+    for o in _list_from(orders_raw, "data", "items"):
+        if not _belongs(o, user_id, "buyerId", "userId", "customerId"):
+            continue
+        amount = o.get("amount") or o.get("total")
+        summary = "Marketplace order" + (f" ₹{amount:g}" if isinstance(amount, (int, float)) else "") + f" · {o.get('status') or 'placed'}"
+        events.append({
+            "id": f"order-{o.get('id') or o.get('orderId')}",
+            "timestamp": o.get("createdAt") or o.get("placedAt") or "",
+            "eventType": "ORDER_PLACED",
+            "category": "marketplace",
+            "resource": "orders",
+            "summary": summary,
+            "payload": o,
+        })
+
+    seen = set()
+    deduped = []
+    for e in events:
+        key = (e["eventType"], e["resource"], e["id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(e)
+    deduped.sort(key=lambda e: _sort_ts(e["timestamp"]), reverse=True)
+
+    start = (page - 1) * limit
+    return {
+        "activities": deduped[start:start + limit],
+        "total": len(deduped),
+        "page": page,
+        "limit": limit,
+    }
 
 
 @router.get("/users/{user_id}/logins")

@@ -295,7 +295,15 @@ def test_ams_overview_aggregates(client):
     assert r.status_code == 200
     body = r.json()
     assert body["kpis"]["sellers"] == 7
-    assert body["products"]["total"] == 2
+    assert body["products"]["total"] == 3
+    assert body["products"]["error"] is None
+    recent = body["products"]["recent"]
+    assert [p["id"] for p in recent] == ["p-1", "p-2", "p-3"]
+    assert recent[0]["name"] == "Organic Vermicompost 5kg"
+    assert recent[0]["price"] == 450
+    assert recent[0]["stockQty"] == 20
+    assert recent[0]["shopName"] == "Test Agri Shop"
+    assert recent[0]["sellerPhone"] == "+919111111111"
     assert body["orders"]["total"] == 0
     assert body["analytics"]["error"] is None
 
@@ -303,7 +311,47 @@ def test_ams_overview_aggregates(client):
 def test_marketplace_products_proxy(client):
     r = client.get("/api/marketplace/products?status=live&search=tomato&page=1&pageSize=10", headers=AUTH)
     assert r.status_code == 200
-    assert r.json()["total"] == 2
+    assert r.json()["total"] == 4
+
+
+def test_ams_products_normalizes_android_shape_and_excludes_vyapari(client):
+    r = client.get("/api/personas/agri-market-seller/products", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 3
+    assert [p["id"] for p in body["data"]] == ["p-1", "p-2", "p-3"]
+    p1 = body["data"][0]
+    assert p1["name"] == "Organic Vermicompost 5kg"
+    assert p1["price"] == 450
+    assert p1["mrp"] == 500
+    assert p1["stockQty"] == 20
+    assert p1["status"] == "active"
+    assert p1["stockState"] == "in_stock"
+    assert p1["shopName"] == "Test Agri Shop"
+    assert p1["sellerName"] == "Seller One"
+    assert p1["sellerPhone"] == "+919111111111"
+    assert body["data"][1]["stockState"] == "out_of_stock"
+    assert body["data"][2]["stockState"] == "low_stock"
+    assert body["kpis"] == {"total": 3, "live": 2, "outOfStock": 1, "lowStock": 1, "avgPrice": 280.0}
+    assert body["categories"] == ["Organic Inputs", "Seeds"]
+
+
+def test_ams_products_filters_and_pagination(client):
+    base = "/api/personas/agri-market-seller/products"
+    assert [p["id"] for p in client.get(f"{base}?status=live", headers=AUTH).json()["data"]] == ["p-1", "p-3"]
+    assert [p["id"] for p in client.get(f"{base}?status=out_of_stock", headers=AUTH).json()["data"]] == ["p-2"]
+    assert [p["id"] for p in client.get(f"{base}?status=low_stock", headers=AUTH).json()["data"]] == ["p-3"]
+    assert [p["id"] for p in client.get(f"{base}?category=seeds", headers=AUTH).json()["data"]] == ["p-3"]
+    assert [p["id"] for p in client.get(f"{base}?search=neem", headers=AUTH).json()["data"]] == ["p-2"]
+    assert [p["id"] for p in client.get(f"{base}?search=9111111111", headers=AUTH).json()["data"]] == ["p-1", "p-3"]
+    # Vyapari product is not reachable via AMS search
+    assert client.get(f"{base}?search=DAP", headers=AUTH).json()["total"] == 0
+
+    page1 = client.get(f"{base}?page=1&pageSize=2", headers=AUTH).json()
+    page2 = client.get(f"{base}?page=2&pageSize=2", headers=AUTH).json()
+    assert [p["id"] for p in page1["data"]] == ["p-1", "p-2"]
+    assert [p["id"] for p in page2["data"]] == ["p-3"]
+    assert page1["total"] == 3 and page2["total"] == 3
 
 
 def test_ams_shops_proxy_real_shop_profiles(client):
@@ -323,12 +371,28 @@ def test_ams_shops_proxy_real_shop_profiles(client):
 
 
 def test_user_activities_proxy(client):
-    r = client.get("/api/users/u-1/activities?page=1&limit=20", headers=AUTH)
+    r = client.get("/api/users/u-1/activities?page=1&limit=50", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
-    assert body["total"] == 2
-    assert body["activities"][0]["eventType"] == "LOGIN_SUCCESS"
-    assert body["activities"][0]["ipAddress"] == "203.0.113.10"
+    acts = body["activities"]
+    assert body["total"] == len(acts)
+    assert body["total"] >= 10
+    types = {a["eventType"] for a in acts}
+    assert {
+        "LOGIN_SUCCESS", "CROP_REGISTERED", "LOT_CREATED",
+        "VEHICLE_BOOKING", "EQUIPMENT_BOOKING", "CROP_SCAN", "DIARY_ENTRY",
+    } <= types
+    # Newest first, with human-readable summaries, and never another user's rows
+    stamps = [a["timestamp"] for a in acts]
+    assert stamps == sorted(stamps, reverse=True)
+    assert any(a["eventType"] == "CROP_REGISTERED" and "Wheat" in a["summary"] for a in acts)
+    assert not any("cc-4" in a["id"] for a in acts)  # u-2's crop excluded
+
+    page1 = client.get("/api/users/u-1/activities?page=1&limit=5", headers=AUTH).json()
+    page2 = client.get("/api/users/u-1/activities?page=2&limit=5", headers=AUTH).json()
+    assert len(page1["activities"]) == 5
+    assert page1["total"] == body["total"]
+    assert {a["id"] for a in page1["activities"]}.isdisjoint({a["id"] for a in page2["activities"]})
 
 
 def test_user_logins_proxy_includes_device_and_ip(client):

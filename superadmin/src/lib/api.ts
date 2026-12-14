@@ -282,6 +282,13 @@ export const api = {
 
   amsOverview: () => request<AmsOverview>('GET', '/api/personas/agri-market-seller/overview'),
 
+  amsProducts: (params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<AmsProductsResponse>('GET', `/api/personas/agri-market-seller/products${suffix}`);
+  },
+
   marketProducts: (params: Record<string, string | number | undefined> = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
@@ -370,6 +377,7 @@ export interface UserActivityEntry {
   category?: string;
   resource?: string;
   ipAddress?: string;
+  summary?: string;
   payload?: Record<string, unknown>;
 }
 
@@ -433,6 +441,22 @@ export interface AmsOverview {
     topProducts?: { name?: string; quantity?: number; revenue?: number }[];
     topSellers?: { name?: string; revenue?: number }[];
   };
+}
+
+export interface AmsProductsResponse {
+  data: Record<string, unknown>[];
+  rows: Record<string, unknown>[];
+  total: number;
+  page: number;
+  pageSize: number;
+  kpis: {
+    total: number;
+    live: number;
+    outOfStock: number;
+    lowStock: number;
+    avgPrice: number | null;
+  };
+  categories: string[];
 }
 
 /** Upstream session list shape varies; normalize to the fields the table needs.

@@ -89,10 +89,19 @@ def test_farmer_crops_view(client):
     r = client.get("/api/personas/farmer/crops", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
-    assert body["kpis"]["registered"] == 2  # planner=false rows only
-    assert body["kpis"]["growing"] == 1
+    # My Crops now includes both manual crops and confirmed AI plans (Android sets fromPlanner=True)
+    assert body["total"] == 4
+    assert body["kpis"]["registered"] == 4
+    assert body["kpis"]["growing"] == 3
     assert body["kpis"]["harvested"] == 1
-    assert body["kpis"]["hectares"] == 3.0  # (2.5 + 5.0) acres -> 3.0 ha
+    assert body["kpis"]["hectares"] == 4.5  # (2.0 + 1.5 + 2.5 + 5.0) acres -> 4.5 ha
+    assert {row["source"] for row in body["rows"]} == {"AI Plan", "Manual"}
+    assert all(row["_user"]["id"] in ("u-1", "u-2") for row in body["rows"])
+
+    manual = client.get("/api/personas/farmer/crops?source=manual", headers=AUTH).json()
+    assert manual["total"] == 2
+    planner = client.get("/api/personas/farmer/crops?source=planner", headers=AUTH).json()
+    assert planner["total"] == 2
 
 
 def test_farmer_produce_view(client):

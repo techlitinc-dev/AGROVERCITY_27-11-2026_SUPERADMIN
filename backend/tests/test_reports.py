@@ -63,9 +63,9 @@ def test_preview_rows_and_count(reports_client):
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["total"] == 2  # marketplace products mock
-    assert len(body["rows"]) == 2
-    assert "name" in body["columns"]
+    assert body["total"] == 4  # marketplace products mock (3 AMS + 1 vyapari)
+    assert len(body["rows"]) == 4
+    assert "title" in body["columns"]
 
 
 def test_preview_date_filter(reports_client):

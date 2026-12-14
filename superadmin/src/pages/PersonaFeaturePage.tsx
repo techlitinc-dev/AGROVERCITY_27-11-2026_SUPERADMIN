@@ -1,21 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
-import { api, ApiClientError } from '../lib/api';
+import KpiStat from '../components/KpiStat';
+import { api, ApiClientError, type AmsProductsResponse } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
 type Row = Record<string, unknown>;
 
+interface FetchResult {
+  data: Row[];
+  total: number;
+  kpis?: AmsProductsResponse['kpis'];
+  categories?: string[];
+}
+
 interface FeatureConfig {
   title: string;
   description: string;
-  kpis?: (rows: Row[]) => { label: string; value: string | number }[];
-  fetcher?: (params: Record<string, string | undefined>) => Promise<{ data: Row[]; total: number }>;
+  kpiDefs?: { key: keyof AmsProductsResponse['kpis']; label: string; money?: boolean }[];
+  fetcher?: (params: Record<string, string | undefined>) => Promise<FetchResult>;
   params?: (filters: Record<string, string>) => Record<string, string | undefined>;
   columns: Column<Row>[];
   filters?: { key: string; label: string; options: { value: string; label: string }[] }[];
+  dynamicFilterOptions?: Record<string, (categories: string[]) => { value: string; label: string }[]>;
   searchable?: boolean;
+  paginated?: boolean;
+  pageSize?: number;
   exportName: string;
 }
 
@@ -45,19 +56,83 @@ const statusBadge = (status: string) =>
 const CONFIGS: Record<string, FeatureConfig> = {
   products: {
     title: 'My Products',
-    description: 'Products listed by Agri Market Sellers across shops.',
-    fetcher: (p) => api.marketProducts(p),
+    description: 'Products listed by Agri Market Sellers across shops (newest first).',
+    fetcher: (p) => api.amsProducts(p),
     searchable: true,
-    filters: [
-      { key: 'status', label: 'Status', options: [{ value: 'live', label: 'Live' }, { value: 'out_of_stock', label: 'Out of stock' }, { value: 'delisted', label: 'Delisted' }] },
+    paginated: true,
+    pageSize: 20,
+    kpiDefs: [
+      { key: 'live', label: 'Live (in stock)' },
+      { key: 'outOfStock', label: 'Out of stock' },
+      { key: 'lowStock', label: 'Low stock' },
+      { key: 'avgPrice', label: 'Avg selling price', money: true },
     ],
+    filters: [
+      {
+        key: 'status',
+        label: 'Status',
+        options: [
+          { value: 'live', label: 'Live (in stock)' },
+          { value: 'low_stock', label: 'Low stock' },
+          { value: 'out_of_stock', label: 'Out of stock' },
+          { value: 'discontinued', label: 'Discontinued' },
+        ],
+      },
+      { key: 'category', label: 'Category', options: [] },
+    ],
+    dynamicFilterOptions: {
+      category: (cats) => cats.map((c) => ({ value: c, label: c })),
+    },
     columns: [
-      { key: 'name', label: 'Product', render: (r) => <span className="font-semibold text-slate-900">{s(r.name)}</span> },
-      { key: 'category', label: 'Category', render: (r) => s(r.category) },
-      { key: 'shop', label: 'Shop', render: (r) => first(r, ['shopName', 'shop', 'sellerName']) },
-      { key: 'price', label: 'Price', render: (r) => money(r.price) },
+      {
+        key: 'name',
+        label: 'Product',
+        render: (r) => (
+          <div>
+            <p className="font-semibold text-slate-900">{first(r, ['name', 'title'])}</p>
+            {s(r.unit) && <p className="text-[11px] text-slate-400">per {s(r.unit)}</p>}
+          </div>
+        ),
+      },
+      { key: 'category', label: 'Category', render: (r) => s(r.category) || '—' },
+      {
+        key: 'shop',
+        label: 'Shop / Seller',
+        render: (r) => (
+          <div>
+            <p className="font-medium text-slate-800">{first(r, ['shopName', 'sellerName'])}</p>
+            {(s(r.sellerName) || s(r.sellerPhone)) && (
+              <p className="text-[11px] text-slate-400">
+                {[s(r.sellerName), s(r.sellerPhone)].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'price',
+        label: 'Selling price',
+        render: (r) => (
+          <div>
+            <p className="font-semibold text-slate-900">{money(r.price)}</p>
+            {typeof r.mrp === 'number' && typeof r.price === 'number' && r.mrp > r.price && (
+              <p className="text-[11px] text-slate-400 line-through">MRP {money(r.mrp)}</p>
+            )}
+          </div>
+        ),
+      },
       { key: 'stockQty', label: 'Stock', render: (r) => fmtNum(Number(r.stockQty ?? r.stock ?? 0)) },
-      { key: 'status', label: 'Status', render: (r) => statusBadge(s(r.status)) },
+      {
+        key: 'status',
+        label: 'Status',
+        render: (r) => (
+          <div className="flex flex-wrap gap-1">
+            {statusBadge(s(r.status) === 'active' ? 'live' : s(r.status))}
+            {r.stockState === 'out_of_stock' && badge('out of stock', 'red')}
+            {r.stockState === 'low_stock' && badge('low stock', 'harvest')}
+          </div>
+        ),
+      },
       { key: 'createdAt', label: 'Listed', render: (r) => fmtDate(first(r, ['createdAt', 'listedAt'])) },
     ],
     exportName: 'ams_products',
@@ -167,11 +242,18 @@ const CONFIGS: Record<string, FeatureConfig> = {
 
 export default function PersonaFeaturePage() {
   const { feature = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') ?? '';
   const config = CONFIGS[feature];
+  const pageSize = config?.pageSize ?? 20;
 
   const [filters, setFilters] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
+  const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Row[]>([]);
+  const [total, setTotal] = useState(0);
+  const [kpis, setKpis] = useState<AmsProductsResponse['kpis'] | null>(null);
+  const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,20 +263,28 @@ export default function PersonaFeaturePage() {
     setError(null);
     try {
       const params: Record<string, string | undefined> = { ...filters };
-      if (config.searchable && search) params.search = search;
+      if (config.paginated) {
+        params.page = String(page);
+        params.pageSize = String(pageSize);
+      }
+      if (config.searchable && search.trim()) params.search = search.trim();
       const res = await config.fetcher(params);
       setRows(res.data ?? []);
+      setTotal(res.total ?? 0);
+      setKpis(res.kpis ?? null);
+      setCategories(res.categories ?? []);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not load data.');
     } finally {
       setLoading(false);
     }
-  }, [config, filters, search]);
+  }, [config, filters, search, page, pageSize]);
 
   useEffect(() => {
     setFilters({});
-    setSearch('');
-  }, [feature]);
+    setSearch(initialSearch);
+    setPage(1);
+  }, [feature, initialSearch]);
 
   useEffect(() => {
     void load();
@@ -216,48 +306,101 @@ export default function PersonaFeaturePage() {
     ),
   });
 
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = Math.min(total, page * pageSize);
+
   return (
     <div className="animate-fade-in space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-            <a href="/personas/agri-market-seller" className="hover:underline">Agri Market Seller</a> / feature view
+            <Link to="/personas/agri-market-seller" className="hover:underline">Agri Market Seller</Link> / feature view
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
+          {config.description && <p className="mt-1 text-xs text-slate-500">{config.description}</p>}
         </div>
         <ExportMenu getPayload={exportRows} disabled={loading} />
       </div>
+
+      {config.kpiDefs && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {config.kpiDefs.map((k) => {
+            const raw = kpis?.[k.key];
+            const value = raw === null || raw === undefined
+              ? '—'
+              : k.money
+                ? money(raw)
+                : fmtNum(Number(raw));
+            return <KpiStat key={k.key} label={k.label} value={value} />;
+          })}
+        </div>
+      )}
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
         {config.searchable && (
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search…"
-            className="input-field !w-56"
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search product, shop, seller…"
+            className="input-field !w-64"
           />
         )}
-        {config.filters?.map((f) => (
-          <select
-            key={f.key}
-            value={filters[f.key] ?? ''}
-            onChange={(e) => setFilters((prev) => ({ ...prev, [f.key]: e.target.value }))}
-            className="input-field !w-40"
-          >
-            <option value="">{f.label}: all</option>
-            {f.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        ))}
-        <span className="ml-auto text-xs text-slate-400">{fmtNum(rows.length)} row(s) on this page</span>
+        {config.filters?.map((f) => {
+          const options = config.dynamicFilterOptions?.[f.key]?.(categories) ?? f.options;
+          return (
+            <select
+              key={f.key}
+              value={filters[f.key] ?? ''}
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, [f.key]: e.target.value }));
+                setPage(1);
+              }}
+              className="input-field !w-44"
+            >
+              <option value="">{f.label}: all</option>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          );
+        })}
+        <span className="ml-auto text-xs text-slate-400">
+          {total === 0 ? '0 rows' : `${fmtNum(rangeStart)}–${fmtNum(rangeEnd)} of ${fmtNum(total)}`}
+        </span>
       </div>
 
       <div className="card p-5">
         <DataTable columns={config.columns} rows={rows} rowKey={(r) => s(r.id ?? r.orderId ?? r.phone ?? JSON.stringify(r)).slice(0, 40)} loading={loading} error={error} />
+        {config.paginated && totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              className="btn-ghost !px-3 !py-1 disabled:opacity-40"
+              disabled={loading || page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              ← Prev
+            </button>
+            <span className="text-xs font-semibold text-slate-600">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn-ghost !px-3 !py-1 disabled:opacity-40"
+              disabled={loading || page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next →
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
