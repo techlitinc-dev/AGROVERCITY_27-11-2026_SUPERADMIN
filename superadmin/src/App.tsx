@@ -19,6 +19,7 @@ import MilkVendorViewPage from './pages/MilkVendorViewPage';
 import OpsFeaturePage from './pages/OpsFeaturePage';
 import OpsHomePage from './pages/OpsHomePage';
 import PersonaFeaturePage from './pages/PersonaFeaturePage';
+import PersonasDashboardPage from './pages/PersonasDashboardPage';
 import PersonaOpsHome from './pages/PersonaOpsHome';
 import ProfilePage from './pages/ProfilePage';
 import ReportsPage from './pages/ReportsPage';
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/ops" element={<OpsHomePage />} />
         <Route path="/ops/:featureKey" element={<OpsFeaturePage />} />
         <Route path="/common/:view" element={<CommonViewPage />} />
+        <Route path="/personas" element={<PersonasDashboardPage />} />
         <Route path="/personas/agri-market-seller" element={<AmsOverviewPage />} />
         <Route path="/personas/agri-market-seller/:feature" element={<PersonaFeaturePage />} />
         <Route path="/personas/agri-vyapari" element={<VyapariOverviewPage />} />

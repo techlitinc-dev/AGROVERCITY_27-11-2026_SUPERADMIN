@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { vyapariApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'find-produce', label: 'Find Produce' },
-  { to: 'mandi-prices', label: 'Mandi Prices' },
-  { to: 'connections', label: 'My Connections' },
-  { to: 'requirements', label: 'Post Requirement' },
-];
 
 const fmtDate = (v: unknown) => {
   if (!v) return '—';
@@ -36,6 +31,8 @@ export default function VyapariOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Agri Vyapari</h1>
       </div>
 
+      <PersonaToolbar personaKey="agriVyapari" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -48,21 +45,7 @@ export default function VyapariOverviewPage() {
         <KpiStat label="Searches (30d)" value={k ? fmtNum(k.searches30d) : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/agri-vyapari/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="agriVyapari" basePath="/personas/agri-vyapari" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="card p-5">

@@ -3,9 +3,10 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { ApiClientError, type OpsFeature, type VyapariViewData } from '../lib/api';
 import { OpsActionModal, rowId, useOpsCatalog } from './OpsFeaturePage';
-import { PERSONAS } from '../lib/personas';
+import { PERSONAS, personaKeyFromRoute } from '../lib/personas';
 import { fmtNum } from '../lib/exporters';
 
 type Row = Record<string, unknown>;
@@ -23,6 +24,8 @@ export interface ModuleViewConfig {
   kpis: { key: string; label: string }[];
   columns: ModuleViewColumn[];
   filters: { param: string; label: string; options: { value: string; label: string }[] }[];
+  /** Map a filter param to a response field holding dynamic {value,label} options (e.g. analysisTypes). */
+  dynamicFilterOptions?: Record<string, 'analysisTypes'>;
   /** Optional second table fed from `tabsData` in the response (e.g. Batches & Questions). */
   tabs?: { key: string; label: string; columns: ModuleViewColumn[] }[];
   /** Auto-refresh interval (ms) — used by live views like Today's Schedule. */
@@ -109,9 +112,39 @@ function cell(row: Row, key: string, kind: string) {
   return text || '—';
 }
 
+const isBreakdown = (v: unknown): boolean =>
+  (typeof v === 'object' && v !== null) || Array.isArray(v);
+
+function formatKpi(raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return '—';
+  if (typeof raw === 'number') return fmtNum(raw);
+  if (Array.isArray(raw)) return raw.length ? raw.map(formatKpi).join(' · ') : '—';
+  if (typeof raw === 'object') {
+    const entries = Object.entries(raw as Record<string, unknown>);
+    if (!entries.length) return '—';
+    return entries.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${formatKpi(v)}`).join(' · ');
+  }
+  return String(raw);
+}
+
+function compareValues(a: unknown, b: unknown): number {
+  const an = typeof a === 'number' ? a : (typeof a === 'string' && a.trim() !== '' && !Number.isNaN(Number(a)) ? Number(a) : null);
+  const bn = typeof b === 'number' ? b : (typeof b === 'string' && b.trim() !== '' && !Number.isNaN(Number(b)) ? Number(b) : null);
+  if (an !== null && bn !== null) return an - bn;
+  if (an !== null) return 1;
+  if (bn !== null) return -1;
+  const as = s(a);
+  const bs = s(b);
+  const ad = /^\d{4}-\d{2}-\d{2}/.test(as) ? Date.parse(as) : NaN;
+  const bd = /^\d{4}-\d{2}-\d{2}/.test(bs) ? Date.parse(bs) : NaN;
+  if (!Number.isNaN(ad) && !Number.isNaN(bd)) return ad - bd;
+  return as.localeCompare(bs);
+}
+
 export default function ModuleViewPage({ personaLabel, basePath, views, fetcher }: ModuleViewPageProps) {
   const { view = '' } = useParams();
   const config = views[view];
+  const personaKey = personaKeyFromRoute(basePath.split('/').pop() ?? '');
   const { features } = useOpsCatalog();
   const opsFeature: OpsFeature | undefined = useMemo(
     () => features?.find((f) => f.key === config?.opsFeature),
@@ -130,6 +163,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<{ actionKey: string; target: Row | null } | null>(null);
   const [activeTab, setActiveTab] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const load = useCallback(async () => {
     if (!config) return;
@@ -147,6 +185,9 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
 
   useEffect(() => {
     setFilters({});
+    setSearch('');
+    setSortKey('');
+    setPage(1);
     setActiveTab(config?.tabs?.[0]?.key ?? '');
     // Honour deep links: ?personas=a,b pre-selects those personas.
     const qp = new URLSearchParams(window.location.search).get('personas');
@@ -201,11 +242,49 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     );
   }
 
-  const rows = data?.rows ?? [];
+  const tab = config.tabs?.find((t) => t.key === activeTab);
+  const tabData = tab ? (data as unknown as { tabsData?: Record<string, { rows: Row[]; total: number }> } | null)?.tabsData?.[tab.key] : undefined;
+  const rawRows = tab ? (tabData?.rows ?? []) : (data?.rows ?? []);
+
+  const needle = search.trim().toLowerCase();
+  const filteredRows = needle
+    ? rawRows.filter((r) =>
+        Object.entries(r).some(([k, v]) => {
+          if (k === '_user' && v && typeof v === 'object') {
+            const u = v as Record<string, unknown>;
+            return [u.name, u.phone, u.persona].some((x) => s(x).toLowerCase().includes(needle));
+          }
+          if (v && typeof v === 'object') return false;
+          return s(v).toLowerCase().includes(needle);
+        }),
+      )
+    : rawRows;
+
+  const sortValue = (r: Row, key: string): unknown => {
+    if (key === '_user') return (r._user as Record<string, unknown> | undefined)?.name ?? r.userId ?? r.farmerId;
+    return r[key];
+  };
+
+  const sortedRows = sortKey
+    ? [...filteredRows].sort((a, b) => compareValues(sortValue(a, sortKey), sortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
+    : filteredRows;
+
+  const totalFiltered = sortedRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const rows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const onSort = (key: string) => {
+    if (sortKey === key) setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(key);
+      setSortOrder('asc');
+    }
+  };
 
   const columns: Column<Row>[] = [
-    ...config.columns.map((c) => ({ key: c.key, label: c.label, render: (r: Row) => cell(r, c.key, c.kind) })),
-    ...(opsFeature?.actions.some((a) => !a.creates)
+    ...(tab?.columns ?? config.columns).map((c) => ({ key: c.key, label: c.label, sortable: true, render: (r: Row) => cell(r, c.key, c.kind) })),
+    ...(!tab && opsFeature?.actions.some((a) => !a.creates)
       ? [{
           key: '__actions',
           label: 'Actions',
@@ -234,7 +313,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const createActions = opsFeature?.actions.filter((a) => a.creates) ?? [];
   const exportRows = (): ExportPayload => ({
     name: `${basePath.replace(/\//g, '_')}_${view}`,
-    rows: rows.map((r) => Object.fromEntries(config.columns.map((c) => [c.key, s(r[c.key])]))),
+    rows: sortedRows.map((r) => Object.fromEntries((tab?.columns ?? config.columns).map((c) => [c.key, s(r[c.key])]))),
   });
 
   const pendingAction = pending ? opsFeature?.actions.find((a) => a.key === pending.actionKey) : undefined;
@@ -258,11 +337,17 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
         </div>
       </div>
 
+      {PERSONAS.some((p) => p.key === personaKey) && <PersonaToolbar personaKey={personaKey} activeView={view} />}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {config.kpis.map((kpi) => {
           const raw = data?.kpis[kpi.key];
-          const value = raw === null || raw === undefined ? '—' : typeof raw === 'number' ? fmtNum(raw) : s(raw);
-          return <KpiStat key={kpi.key} label={kpi.label} value={value} />;
+          const breakdown = isBreakdown(raw);
+          return (
+            <div key={kpi.key} className={breakdown ? 'col-span-2' : ''}>
+              <KpiStat label={kpi.label} value={formatKpi(raw)} compact={breakdown} />
+            </div>
+          );
         })}
       </div>
 
@@ -271,6 +356,14 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
       )}
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Search rows…"
+          className="input-field !w-52"
+          aria-label="Search rows"
+        />
         {config.filters.some((f) => f.param === 'personas') && (
           <div className="relative" ref={personaBoxRef}>
             <button
@@ -311,21 +404,44 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             )}
           </div>
         )}
-        {config.filters.filter((f) => f.param !== 'personas').map((f) => (
+        {config.filters.filter((f) => f.param !== 'personas').map((f) => {
+          const dynKey = config.dynamicFilterOptions?.[f.param];
+          const dynamic = dynKey ? data?.[dynKey] ?? [] : [];
+          const options = dynamic.length ? dynamic : f.options;
+          const current = filters[f.param] ?? '';
+          return (
+            <select
+              key={f.param}
+              value={current}
+              onChange={(e) => { setFilters((prev) => ({ ...prev, [f.param]: e.target.value })); setPage(1); }}
+              className="input-field !w-48"
+            >
+              <option value="">{f.label}: all</option>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+              {current && !options.some((o) => o.value === current) && (
+                <option value={current}>{current.replace(/_/g, ' ')}</option>
+              )}
+            </select>
+          );
+        })}
+        <label className="flex items-center gap-1 text-xs text-slate-500">
+          Rows per page
           <select
-            key={f.param}
-            value={filters[f.param] ?? ''}
-            onChange={(e) => setFilters((prev) => ({ ...prev, [f.param]: e.target.value }))}
-            className="input-field !w-44"
+            value={pageSize}
+            onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+            className="input-field !w-20 !py-1.5 text-xs"
+            aria-label="Rows per page"
           >
-            <option value="">{f.label}: all</option>
-            {f.options.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
+            {[10, 25, 50, 100].map((n) => (
+              <option key={n} value={n}>{n}</option>
             ))}
           </select>
-        ))}
+        </label>
         <span className="ml-auto text-xs text-slate-400">
-          {fmtNum(rows.length)} row(s){data?.total != null ? ` · ${fmtNum(data.total)} total` : ''}
+          {totalFiltered === 0 ? '0 rows' : `${fmtNum((safePage - 1) * pageSize + 1)}–${fmtNum(Math.min(totalFiltered, safePage * pageSize))} of ${fmtNum(totalFiltered)}`}
+          {data?.total != null && data.total > rawRows.length ? ` (${fmtNum(data.total)} upstream)` : ''}
         </span>
       </div>
 
@@ -335,7 +451,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             <button
               key={t.key}
               type="button"
-              onClick={() => setActiveTab(t.key)}
+              onClick={() => { setActiveTab(t.key); setPage(1); }}
               className={`rounded-t-xl px-4 py-2 text-xs font-bold transition ${
                 activeTab === t.key ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:bg-slate-50'
               }`}
@@ -347,24 +463,27 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
       )}
 
       <div className="card p-5">
-        {(() => {
-          const tab = config.tabs?.find((t) => t.key === activeTab);
-          const tabData = tab ? (data as unknown as { tabsData?: Record<string, { rows: Row[]; total: number }> } | null)?.tabsData?.[tab.key] : undefined;
-          const tabColumns: Column<Row>[] = (tab?.columns ?? config.columns).map((c) => ({
-            key: c.key,
-            label: c.label,
-            render: (r: Row) => cell(r, c.key, c.kind),
-          }));
-          return (
-            <DataTable
-              columns={tab ? tabColumns : columns}
-              rows={tab ? (tabData?.rows ?? []) : rows}
-              rowKey={(r) => (opsFeature && rowId(r, opsFeature)) || JSON.stringify(r).slice(0, 48)}
-              loading={loading}
-              error={error}
-            />
-          );
-        })()}
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => (opsFeature && rowId(r, opsFeature)) || JSON.stringify(r).slice(0, 48)}
+          loading={loading}
+          error={error}
+          sortKey={sortKey}
+          sortOrder={sortOrder}
+          onSort={onSort}
+        />
+        {totalPages > 1 && (
+          <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+            <button type="button" className="btn-ghost !px-3 !py-1 disabled:opacity-40" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+              ← Prev
+            </button>
+            <span>Page {safePage} / {totalPages}</span>
+            <button type="button" className="btn-ghost !px-3 !py-1 disabled:opacity-40" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+              Next →
+            </button>
+          </div>
+        )}
       </div>
 
       {pending && pendingAction && opsFeature && (

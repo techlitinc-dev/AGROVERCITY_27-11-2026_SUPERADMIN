@@ -180,6 +180,15 @@ function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarPr
           <NavDropdown title="Personas" icon="users" activePaths={['/personas']}>
             {() => (
               <>
+                <NavLink
+                  to="/personas"
+                  end
+                  onClick={onClose}
+                  className={({ isActive }) => `${itemBase} ${isActive ? itemActive : itemIdle}`}
+                >
+                  <Icon kind="grid" className="h-4 w-4 flex-shrink-0 opacity-70" />
+                  <span className="truncate">All Personas</span>
+                </NavLink>
                 {PERSONAS.map((p) => (
                   <button
                     key={p.key}

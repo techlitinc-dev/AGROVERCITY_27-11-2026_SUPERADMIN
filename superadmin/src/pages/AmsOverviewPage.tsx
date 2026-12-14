@@ -1,24 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { api, ApiClientError, type AmsOverview } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'enquiries', label: 'Enquiry Management' },
-  { to: 'products', label: 'My Products' },
-  { to: 'offers', label: 'Offers & Discounts' },
-  { to: 'orders', label: 'Orders Received' },
-  { to: 'quotations', label: 'Quotation Management' },
-  { to: 'shops', label: 'Shop Profile' },
-  { to: 'stock', label: 'Stock Management' },
-];
-
-const OPS_ITEMS = [
-  { to: '/ops/marketplace_products', label: 'Products (manage — edit, pricing, stock)' },
-  { to: '/ops/marketplace_orders', label: 'Orders (refunds)' },
-  { to: '/ops/ams_shops', label: 'Shops (approve / suspend)' },
-];
 
 const fmtMoney = (n?: number) => (n == null ? '—' : `₹${fmtNum(Math.round(n))}`);
 
@@ -40,6 +26,8 @@ export default function AmsOverviewPage() {
       <div>
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Agri Market Seller</h1>
       </div>
+
+      <PersonaToolbar personaKey="agriMarketSeller" />
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
@@ -78,34 +66,7 @@ export default function AmsOverviewPage() {
           )}
         </section>
 
-        {/* feature menu (two partitions, per doc) */}
-        <section className="card p-5">
-          <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-          <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            {FEATURE_ITEMS.map((f) => (
-              <Link
-                key={f.to}
-                to={`/personas/agri-market-seller/${f.to}`}
-                className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-              >
-                {f.label}
-              </Link>
-            ))}
-          </div>
-          <p className="mb-2 mt-4 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Operations</p>
-          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            {OPS_ITEMS.map((f) => (
-              <Link
-                key={f.to}
-                to={f.to}
-                className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-              >
-                {f.label}
-              </Link>
-            ))}
-          </div>
-        </section>
+        <PersonaFeatureGrid personaKey="agriMarketSeller" basePath="/personas/agri-market-seller" />
       </div>
 
       {/* recent records strips */}

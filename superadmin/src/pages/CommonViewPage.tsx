@@ -599,12 +599,12 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'uniqueUsers', label: 'Unique users' },
       { key: 'avgLatencyMs', label: 'Avg response (ms)' },
       { key: 'failureRate', label: 'Failure rate %' },
-      { key: 'topModule', label: 'Top analysis type' },
+      { key: 'topModuleLabel', label: 'Top analysis type' },
     ],
     columns: [
       { key: 'id', label: 'Run ID', kind: 'text' },
       { key: 'at', label: 'Timestamp', kind: 'date' },
-      { key: 'module', label: 'Analysis type', kind: 'badge' },
+      { key: 'moduleLabel', label: 'Analysis type', kind: 'badge' },
       { key: 'model', label: 'Model', kind: 'text' },
       { key: 'confidence', label: 'Confidence', kind: 'num' },
       { key: 'latencyMs', label: 'Response (ms)', kind: 'num' },
@@ -612,9 +612,10 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'personas', label: 'Personas', options: [] },
-      { param: 'module', label: 'Type', options: [{ value: 'mandi', label: 'Mandi' }, { value: 'weather', label: 'Weather' }, { value: 'crop', label: 'Crop' }] },
+      { param: 'module', label: 'Type', options: [] },
       { param: 'failed', label: 'Status', options: [{ value: 'false', label: 'Succeeded' }, { value: 'true', label: 'Failed' }] },
     ],
+    dynamicFilterOptions: { module: 'analysisTypes' },
   },
 };
 

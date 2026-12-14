@@ -74,6 +74,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth_router.router)
     app.include_router(dashboard_router.router)
+    app.include_router(dashboard_router.personas_router)
     app.include_router(users_router.router)
     app.include_router(reports_router.router)
     app.include_router(audit_router.router)

@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { farmLandlordApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'connections', label: 'My Connections' },
-  { to: 'land-requests', label: 'Post Land Request' },
-  { to: 'requirement-requests', label: 'Requirement Requests' },
-];
 
 export default function FarmLandlordOverviewPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof farmLandlordApi.overview>> | null>(null);
@@ -29,6 +25,8 @@ export default function FarmLandlordOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Farm Landlord</h1>
       </div>
 
+      <PersonaToolbar personaKey="farmLandlord" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -41,21 +39,7 @@ export default function FarmLandlordOverviewPage() {
         <KpiStat label="Fulfilment rate" value={k ? `${fmtNum(k.fulfilmentRate)}%` : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/farm-landlord/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="farmLandlord" basePath="/personas/farm-landlord" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { womenHubApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'home-enterprise-income', label: 'Home Enterprise Income' },
-  { to: 'kitchen-garden-planner', label: 'Kitchen Garden Planner' },
-  { to: 'business-management', label: 'My Business & Management' },
-  { to: 'businesses', label: 'Businesses Directory' },
-  { to: 'enquiries', label: 'Enquiries Directory' },
-];
 
 export default function WomenHubOverviewPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof womenHubApi.overview>> | null>(null);
@@ -31,6 +25,8 @@ export default function WomenHubOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Women Hub</h1>
       </div>
 
+      <PersonaToolbar personaKey="womenHub" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -43,21 +39,7 @@ export default function WomenHubOverviewPage() {
         <KpiStat label="Ledger entries (30d)" value={k ? fmtNum(k.ledgerEntries30d) : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/women-hub/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="womenHub" basePath="/personas/women-hub" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

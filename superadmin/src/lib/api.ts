@@ -62,6 +62,38 @@ export interface DashboardKpis {
   coins: DashboardWidget & { inCirculation: number };
 }
 
+export interface PersonaSummaryRow {
+  key: string;
+  label: string;
+  route: string;
+  totalUsers: number;
+  sharePct: number;
+  newInRange: number;
+  activeInRange: number;
+  kycVerified: number;
+  kycVerifiedPct: number | null;
+  unverifiedKyc: number;
+  suspended: number;
+  agriCoins: number;
+}
+
+export interface PersonasSummary {
+  generatedAt: string;
+  window: { start: string; end: string; range: string };
+  totals: {
+    personas: number;
+    activePersonas: number;
+    users: number;
+    newInRange: number;
+    activeInRange: number;
+    kycVerified: number;
+    kycVerifiedPct: number | null;
+    agriCoins: number;
+    pendingKycQueue: number | null;
+  };
+  personas: PersonaSummaryRow[];
+}
+
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
@@ -180,6 +212,15 @@ export const api = {
     if (params.to) qs.set('to', params.to);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<DashboardKpis>('GET', `/api/dashboard/kpis${suffix}`);
+  },
+
+  personasSummary: (params: { dateRange?: string; from?: string; to?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.dateRange) qs.set('date_range', params.dateRange);
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<PersonasSummary>('GET', `/api/personas/summary${suffix}`);
   },
 
   logExport: (widget: string, format: 'csv' | 'json', reason: string) =>
@@ -553,6 +594,7 @@ export interface VyapariViewData {
   /** Present on tabbed views (e.g. Batches & Questions). */
   tabsData?: Record<string, { rows: Record<string, unknown>[]; total: number }>;
   metrics?: Record<string, unknown>;
+  analysisTypes?: { value: string; label: string }[];
 }
 
 export const vyapariApi = {

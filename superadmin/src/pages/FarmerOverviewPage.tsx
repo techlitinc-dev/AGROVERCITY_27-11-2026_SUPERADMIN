@@ -1,21 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { farmerApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'ai-crop-plan', label: 'AI Crop Plan' },
-  { to: 'ai-doctor', label: 'AI Doctor' },
-  { to: 'book-vehicle', label: 'Book Vehicle' },
-  { to: 'mandi-prices', label: 'Mandi Prices' },
-  { to: 'connections', label: 'My Connections' },
-  { to: 'crops', label: 'My Crops' },
-  { to: 'produce', label: 'My Produce' },
-  { to: 'rent-land', label: 'Rent Land' },
-  { to: 'rent-machinery', label: 'Rent Machinery' },
-  { to: 'vyapari-requirements', label: 'Vyapari Requirements' },
-];
 
 export default function FarmerOverviewPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof farmerApi.overview>> | null>(null);
@@ -36,6 +25,8 @@ export default function FarmerOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Farmer</h1>
       </div>
 
+      <PersonaToolbar personaKey="farmer" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -49,21 +40,7 @@ export default function FarmerOverviewPage() {
         <KpiStat label="Vehicle bookings (30d)" value={k ? fmtNum(k.vehicleBookings30d) : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-5">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/farmer/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="farmer" basePath="/personas/farmer" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

@@ -139,3 +139,23 @@ def test_dashboard_export_writes_audit_entry(client, tmp_path, monkeypatch):
 def test_dashboard_export_requires_reason(client):
     r = client.post("/api/dashboard/export", json={"widget": "trend", "format": "csv", "reason": "no"}, headers=AUTH)
     assert r.status_code == 422
+
+
+def test_personas_summary_all_nine_sorted_keys(client):
+    r = client.get("/api/personas/summary?date_range=all", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["totals"]["personas"] == 9
+    assert body["totals"]["users"] == 2  # u-1 farmer + u-2 broker (admin excluded)
+    assert body["totals"]["kycVerifiedPct"] == 50.0
+    assert body["totals"]["pendingKycQueue"] == 0
+    by_key = {p["key"]: p for p in body["personas"]}
+    assert len(by_key) == 9
+    assert by_key["farmer"]["totalUsers"] == 1
+    assert by_key["farmer"]["kycVerifiedPct"] == 100.0
+    assert by_key["farmer"]["route"] == "/personas/farmer"
+    assert by_key["agriVyapari"]["totalUsers"] == 1
+    assert by_key["agriVyapari"]["unverifiedKyc"] == 1
+    assert by_key["agriVyapari"]["route"] == "/personas/agri-vyapari"
+    assert by_key["milkVendor"]["totalUsers"] == 0
+    assert by_key["milkVendor"]["kycVerifiedPct"] is None

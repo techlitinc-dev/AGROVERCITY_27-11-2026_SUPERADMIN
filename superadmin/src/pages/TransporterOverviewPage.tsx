@@ -1,18 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { transporterApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'bilty', label: 'Bilty' },
-  { to: 'booking-requests', label: 'Booking Requests' },
-  { to: 'load-board', label: 'Load Board' },
-  { to: 'live-trips', label: 'Live Trips' },
-  { to: 'connections', label: 'My Connections' },
-  { to: 'trip-pnl', label: 'Trip P&L' },
-  { to: 'vehicles-drivers', label: 'Vehicles and Drivers' },
-];
 
 export default function TransporterOverviewPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof transporterApi.overview>> | null>(null);
@@ -33,6 +25,8 @@ export default function TransporterOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Transporter</h1>
       </div>
 
+      <PersonaToolbar personaKey="transporter" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -46,21 +40,7 @@ export default function TransporterOverviewPage() {
         <KpiStat label="Trip revenue (30d)" value={k ? `₹${fmtNum(k.tripRevenue30d)}` : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/transporter/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="transporter" basePath="/personas/transporter" />
 
       <section className="card p-5">
         <div className="mb-3 flex items-center justify-between">

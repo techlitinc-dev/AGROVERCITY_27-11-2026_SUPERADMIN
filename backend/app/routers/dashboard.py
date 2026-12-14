@@ -19,6 +19,19 @@ from app import audit
 from app.upstream import get_http, pass_through_headers
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+personas_router = APIRouter(prefix="/api/personas", tags=["personas"])
+
+PERSONA_ROUTES = {
+    "agriMarketSeller": "/personas/agri-market-seller",
+    "agriVyapari": "/personas/agri-vyapari",
+    "equipmentOwner": "/personas/equipment-owner",
+    "farmLandlord": "/personas/farm-landlord",
+    "farmer": "/personas/farmer",
+    "gurukulInstructor": "/personas/gurukul-instructor",
+    "milkVendor": "/personas/milk-vendor",
+    "transporter": "/personas/transporter",
+    "womenHub": "/personas/women-hub",
+}
 
 # The 9 in-scope personas (doc/superadmin_modules.md §2.2), alphabetical, with
 # every known upstream persona-key spelling mapped onto them.
@@ -286,6 +299,113 @@ async def dashboard_kpis(
         "approvals": approvals,
         "activity": activity,
         "coins": coins,
+    }
+
+
+@personas_router.get("/summary")
+async def personas_summary(
+    request: Request,
+    date_range: str = "30d",
+    range_from: date | None = Query(default=None, alias="from"),
+    range_to: date | None = Query(default=None, alias="to"),
+):
+    """All-personas comparison dashboard: one user scan -> per-persona totals,
+    KYC split, new/active users in range, suspensions and AgriCoins."""
+    client = get_http(request)
+    headers = pass_through_headers(request)
+
+    if range_from and range_to and range_to >= range_from:
+        start, end, range_label = range_from, range_to, "custom"
+    elif date_range == "all":
+        start, end, range_label = date(2000, 1, 1), _today_utc(), "all"
+    else:
+        days = {"today": 1, "7d": 7, "30d": 30}.get(date_range, 30)
+        end = _today_utc()
+        start = end - timedelta(days=days - 1)
+        range_label = date_range if days in (1, 7, 30) else "30d"
+
+    async def pending_kyc():
+        try:
+            payload = await _fetch(client, "GET", "/v1/admin/kyc/pending", headers)
+            return payload.get("total", len(payload.get("data") or []))
+        except Exception:
+            return None
+
+    users_list, kyc_queue = await asyncio.gather(_collect_users(client, headers), pending_kyc())
+
+    buckets: dict[str, dict] = {
+        key: {
+            "key": key,
+            "label": label,
+            "route": PERSONA_ROUTES[key],
+            "totalUsers": 0,
+            "newInRange": 0,
+            "activeInRange": 0,
+            "kycVerified": 0,
+            "unverifiedKyc": 0,
+            "suspended": 0,
+            "agriCoins": 0,
+        }
+        for key, label, _ in PERSONAS
+    }
+    total_users = 0
+    total_new = 0
+    total_active = 0
+    total_verified = 0
+    total_coins = 0
+
+    for u in users_list:
+        key = _persona_key(u)
+        if key is None:
+            continue
+        b = buckets[key]
+        b["totalUsers"] += 1
+        total_users += 1
+
+        created = _parse_dt(u.get("createdAt"))
+        if created and start <= created.date() <= end:
+            b["newInRange"] += 1
+            total_new += 1
+        seen = _parse_dt(u.get("lastLoginAt") or u.get("updatedAt") or u.get("createdAt"))
+        if seen and start <= seen.date() <= end:
+            b["activeInRange"] += 1
+            total_active += 1
+
+        if str(u.get("kycStatus") or "").lower() == "verified":
+            b["kycVerified"] += 1
+            total_verified += 1
+        else:
+            b["unverifiedKyc"] += 1
+        if str(u.get("status") or "").upper() == "SUSPENDED" or u.get("is_blocked") is True:
+            b["suspended"] += 1
+        coins = int(u.get("agriCoins") or 0)
+        b["agriCoins"] += coins
+        total_coins += coins
+
+    items = []
+    for b in buckets.values():
+        n = b["totalUsers"]
+        items.append({
+            **b,
+            "sharePct": round(n / total_users * 100, 1) if total_users else 0.0,
+            "kycVerifiedPct": round(b["kycVerified"] / n * 100, 1) if n else None,
+        })
+
+    return {
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "window": {"start": start.isoformat(), "end": end.isoformat(), "range": range_label},
+        "totals": {
+            "personas": len(items),
+            "activePersonas": sum(1 for b in items if b["totalUsers"] > 0),
+            "users": total_users,
+            "newInRange": total_new,
+            "activeInRange": total_active,
+            "kycVerified": total_verified,
+            "kycVerifiedPct": round(total_verified / total_users * 100, 1) if total_users else None,
+            "agriCoins": total_coins,
+            "pendingKycQueue": kyc_queue,
+        },
+        "personas": items,
     }
 
 

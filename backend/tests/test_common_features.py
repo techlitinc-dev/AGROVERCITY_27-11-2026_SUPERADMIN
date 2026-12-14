@@ -98,7 +98,10 @@ def test_ai_analysis_kpis(client):
     assert body["kpis"]["avgLatencyMs"] == 1800
     assert body["kpis"]["failureRate"] == 50
     assert body["kpis"]["topModule"] == "mandi"
+    assert body["kpis"]["topModuleLabel"] == "Mandi Advisory"
     assert body["kpis"]["uniqueUsers"] is None  # anonymized upstream
+    assert {t["value"] for t in body["analysisTypes"]} == {"mandi", "weather"}
+    assert all(r["moduleLabel"] for r in body["rows"])
 
 
 def test_news_unpublish_action(client):

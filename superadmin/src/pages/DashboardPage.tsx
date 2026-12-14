@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import AmsFeatureMenu from '../components/AmsFeatureMenu';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { PERSONAS } from '../lib/personas';
@@ -512,6 +513,12 @@ export default function DashboardPage() {
       {loadError && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
           {loadError}
+        </div>
+      )}
+
+      {selectedPersonas.includes('agriMarketSeller') && (
+        <div className="mb-4">
+          <AmsFeatureMenu />
         </div>
       )}
 

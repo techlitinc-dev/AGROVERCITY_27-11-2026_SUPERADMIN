@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { api, ApiClientError, type AmsProductsResponse } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
@@ -245,11 +246,13 @@ export default function PersonaFeaturePage() {
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('search') ?? '';
   const config = CONFIGS[feature];
-  const pageSize = config?.pageSize ?? 20;
 
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(config?.pageSize ?? 20);
+  const [sortKey, setSortKey] = useState('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [kpis, setKpis] = useState<AmsProductsResponse['kpis'] | null>(null);
@@ -284,7 +287,9 @@ export default function PersonaFeaturePage() {
     setFilters({});
     setSearch(initialSearch);
     setPage(1);
-  }, [feature, initialSearch]);
+    setPageSize(config?.pageSize ?? 20);
+    setSortKey('');
+  }, [feature, initialSearch, config]);
 
   useEffect(() => {
     void load();
@@ -310,6 +315,33 @@ export default function PersonaFeaturePage() {
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(total, page * pageSize);
 
+  const sortVal = (r: Row, key: string): unknown => {
+    if (key === 'shop') return r.shopName || r.sellerName || '';
+    if (key === 'status') return r.stockState === 'out_of_stock' ? 'out_of_stock' : r.status;
+    return r[key];
+  };
+  const displayRows = sortKey
+    ? [...rows].sort((a, b) => {
+        const av = sortVal(a, sortKey);
+        const bv = sortVal(b, sortKey);
+        const an = typeof av === 'number' ? av : Number(av);
+        const bn = typeof bv === 'number' ? bv : Number(bv);
+        const cmp = av !== '' && bv !== '' && !Number.isNaN(an) && !Number.isNaN(bn)
+          ? an - bn
+          : s(av).localeCompare(s(bv));
+        return cmp * (sortOrder === 'asc' ? 1 : -1);
+      })
+    : rows;
+
+  const tableColumns = config.columns.map((c) => ({ ...c, sortable: true }));
+  const onSort = (key: string) => {
+    if (sortKey === key) setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(key);
+      setSortOrder('asc');
+    }
+  };
+
   return (
     <div className="animate-fade-in space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -322,6 +354,8 @@ export default function PersonaFeaturePage() {
         </div>
         <ExportMenu getPayload={exportRows} disabled={loading} />
       </div>
+
+      <PersonaToolbar personaKey="agriMarketSeller" activeView={feature} />
 
       {config.kpiDefs && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -371,13 +405,35 @@ export default function PersonaFeaturePage() {
             </select>
           );
         })}
+        <label className="flex items-center gap-1 text-xs text-slate-500">
+          Rows per page
+          <select
+            value={pageSize}
+            onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+            className="input-field !w-20 !py-1.5 text-xs"
+            aria-label="Rows per page"
+          >
+            {[10, 20, 50, 100].map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
         <span className="ml-auto text-xs text-slate-400">
           {total === 0 ? '0 rows' : `${fmtNum(rangeStart)}–${fmtNum(rangeEnd)} of ${fmtNum(total)}`}
         </span>
       </div>
 
       <div className="card p-5">
-        <DataTable columns={config.columns} rows={rows} rowKey={(r) => s(r.id ?? r.orderId ?? r.phone ?? JSON.stringify(r)).slice(0, 40)} loading={loading} error={error} />
+        <DataTable
+          columns={tableColumns}
+          rows={displayRows}
+          rowKey={(r) => s(r.id ?? r.orderId ?? r.phone ?? JSON.stringify(r)).slice(0, 40)}
+          loading={loading}
+          error={error}
+          sortKey={sortKey}
+          sortOrder={sortOrder}
+          onSort={onSort}
+        />
         {config.paginated && totalPages > 1 && (
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
             <button

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import KpiStat from '../components/KpiStat';
 import Modal from '../components/Modal';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { ApiClientError, womenHubApi } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
@@ -182,6 +183,8 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
         <p className="mt-1 text-sm text-slate-500">{config.description}</p>
       </div>
+
+      <PersonaToolbar personaKey="womenHub" activeView={view} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {config.kpiDefs.map((k) => (

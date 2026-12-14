@@ -9,14 +9,15 @@ The analyst's report builder: pick a data source → constrain → preview → e
 
 **Route**: `/reports`
 
-## Builder flow (4 steps, wizard on the shared template)
+## Compact dashboard layout
 
-1. **Pick source** — module → persona (optional) → feature. The picker tree mirrors the navbar exactly (2-partition rule, A–Z), so anything reachable in the UI is reachable here.
-2. **Date range + filters** — date presets (today/7d/30d/custom) plus the chosen feature's standard filters (status, region, persona…).
-3. **Preview table** — first 50 rows live, full row count shown; column picker to reorder/remove columns.
-4. **Export** — CSV or JSON → async job → download link + email-optional; every export audited with a mandatory reason.
+1. **Summary tiles** — Ready to download · In progress · Failed · Total exports (30d); clicking a tile filters the Recent exports table.
+2. **Build a report (single card, dropdowns + filters)** — Report/data-source dropdown grouped by Quick summaries, Modules, each Persona, Common Features and Operations → Section/Tab dropdown (where applicable) → Date-range dropdown (today / 7d / 30d / custom) → Status dropdown + Search keyword → optional Advanced filters. CSV/JSON format selector sits in the page header.
+3. **Inline preview (on demand)** — first 50 rows live, full row count shown; column chips to reorder/remove columns; collapsible.
+4. **Export** — CSV or JSON → `AuditModal` reason → async job → download link + email-optional; every export audited with a mandatory reason.
+5. **Recent exports (last 30 days)** — status dropdown (All / Ready / In progress / Failed), keyword search, manual refresh, download/delete actions.
 
-## Pre-built reports (cards on the page, one click each)
+## Pre-built reports (in the Quick summaries dropdown group)
 
 | # | Report | Source |
 |---|---|---|

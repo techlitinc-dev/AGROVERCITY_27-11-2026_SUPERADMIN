@@ -1,19 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { milkVendorApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'bills-payments', label: 'Bills & Payments' },
-  { to: 'clients', label: 'Clients' },
-  { to: 'customer-passbook', label: 'Customer Passbook' },
-  { to: 'delivery-analytics', label: 'Delivery Analytics' },
-  { to: 'milk-rates', label: 'Milk and Rates' },
-  { to: 'monthly-billing', label: 'Monthly Billing and Pay' },
-  { to: 'punch-sheet', label: 'Punch Sheet' },
-  { to: 'todays-schedule', label: "Todays Schedule" },
-];
 
 export default function MilkVendorOverviewPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof milkVendorApi.overview>> | null>(null);
@@ -34,6 +25,8 @@ export default function MilkVendorOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Milk Vendor (Doodhwala)</h1>
       </div>
 
+      <PersonaToolbar personaKey="milkVendor" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -47,21 +40,7 @@ export default function MilkVendorOverviewPage() {
         <KpiStat label="Active routes" value={k ? fmtNum(k.activeRoutes) : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/milk-vendor/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="milkVendor" basePath="/personas/milk-vendor" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

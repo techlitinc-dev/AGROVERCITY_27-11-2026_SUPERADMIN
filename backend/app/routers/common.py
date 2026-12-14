@@ -270,6 +270,28 @@ async def agriculture_news_audio(
     }
 
 
+_AI_MODULE_LABELS = {
+    "courses_recommend": "Course Recommendation",
+    "course_recommend": "Course Recommendation",
+    "courses": "Course Recommendation",
+    "mandi": "Mandi Advisory",
+    "mandi_advisory": "Mandi Advisory",
+    "weather": "Weather Advisory",
+    "climate": "Weather Advisory",
+    "crop": "Crop Advisory",
+    "crop_plan": "Crop Advisory",
+    "crop_doctor": "Crop Advisory",
+    "disease": "Crop Advisory",
+}
+
+
+def _ai_module_label(slug: str) -> str:
+    key = slug.strip().lower()
+    if key in _AI_MODULE_LABELS:
+        return _AI_MODULE_LABELS[key]
+    return key.replace("_", " ").replace("-", " ").strip().title() or "—"
+
+
 @router.get("/ai-analysis")
 async def ai_analysis(
     request: Request,
@@ -294,7 +316,19 @@ async def ai_analysis(
     for r in wide_30d:
         key = str(r.get("module") or "—")
         modules[key] = modules.get(key, 0) + 1
+    all_modules: dict[str, int] = {}
+    for r in wide:
+        key = str(r.get("module") or "—")
+        all_modules[key] = all_modules.get(key, 0) + 1
     top_module = max(modules, key=modules.get) if modules else None
+    analysis_types = [
+        {"value": slug, "label": _ai_module_label(slug)}
+        for slug, _ in sorted(all_modules.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    labelled_rows = [
+        {**r, "moduleLabel": _ai_module_label(str(r.get("module") or "—"))}
+        for r in rows
+    ]
     return {
         "kpis": {
             "runs30d": len(wide_30d),
@@ -302,8 +336,10 @@ async def ai_analysis(
             "avgLatencyMs": round(sum(latencies) / len(latencies)) if latencies else None,
             "failureRate": round(len(failures) / len(wide_30d) * 100) if wide_30d else 0,
             "topModule": top_module,
+            "topModuleLabel": _ai_module_label(top_module) if top_module else None,
         },
-        "rows": rows,
+        "analysisTypes": analysis_types,
+        "rows": labelled_rows,
         "total": payload.get("total", len(rows)),
         "page": page,
         "pageSize": pageSize,

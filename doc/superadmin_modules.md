@@ -37,6 +37,9 @@
 
 ```
 Personas ▾
+ ├── All Personas (compact comparison dashboard — /personas: summary tiles,
+ │    date-range / persona / KYC / search filters, sortable comparison table,
+ │    and per-persona feature shortcuts; backed by GET /api/personas/summary)
  ├── Agri Market Seller
  ├── Agri Vyapari
  ├── Equipment Owner

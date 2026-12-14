@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
+import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
+import PersonaToolbar from '../components/PersonaToolbar';
 import { equipmentOwnerApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-const FEATURE_ITEMS = [
-  { to: 'booking-requests', label: 'Booking Request' },
-  { to: 'schedule', label: 'Equipment Schedule' },
-  { to: 'equipment', label: 'My Equipment' },
-  { to: 'progress', label: 'Progress Status' },
-];
 
 const money = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `₹${fmtNum(Math.round(Number(v)))}`);
 
@@ -32,6 +27,8 @@ export default function EquipmentOwnerOverviewPage() {
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Equipment Owner</h1>
       </div>
 
+      <PersonaToolbar personaKey="equipmentOwner" />
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</div>
       )}
@@ -45,21 +42,7 @@ export default function EquipmentOwnerOverviewPage() {
         <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} />
       </div>
 
-      <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Feature views</h2>
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURE_ITEMS.map((f) => (
-            <Link
-              key={f.to}
-              to={`/personas/equipment-owner/${f.to}`}
-              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PersonaFeatureGrid personaKey="equipmentOwner" basePath="/personas/equipment-owner" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">
