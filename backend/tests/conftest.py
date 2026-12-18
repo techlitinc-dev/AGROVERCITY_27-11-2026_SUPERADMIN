@@ -462,6 +462,11 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
             ], "total": 3})
         return ok({"success": True, "booking": {"id": "bk-1"}})
 
+    if path.startswith("/v1/admin/equipment/demand-posts"):
+        return ok({"data": [
+            {"id": "eqd-1", "userId": "u-1", "userName": "Ram Singh", "machineType": "Tractor", "village": "Satpur", "acres": 2.0, "dateFrom": "2026-12-16", "dateTo": "2026-12-18", "budgetPerHourRupees": 1000, "notes": "fast", "status": "open", "createdAt": f"{TODAY}T07:41:00+00:00", "quotes": [{"id": "eqq-1", "ownerId": "u-2", "ownerName": "Vijay Owner", "rateRupees": 950, "availableFrom": "2026-12-16", "availableTo": "2026-12-20", "status": "open"}]},
+        ], "total": 1})
+
     if path.startswith("/v1/admin/equipment/"):
         return ok({"success": True, "equipment": {"id": "eq-1"}})
 
@@ -469,11 +474,17 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     if path == "/v1/admin/crop-cycles" and request.method == "GET":
         planner = request.url.params.get("planner")
         all_rows = [
-            {"id": "cc-1", "userId": "u-1", "crop": "Wheat", "season": "rabi", "areaAcres": 2.0, "stage": "growing", "fromPlanner": True, "createdAt": "2026-11-29T06:00:00+00:00", "planDetails": {"steps": [1, 2, 3, 4, 5]}},
+            {"id": "cc-1", "userId": "u-1", "crop": "Wheat", "season": "rabi", "areaAcres": 2.0, "stage": "growing", "fromPlanner": True, "createdAt": "2026-11-29T06:00:00+00:00", "planDetails": {"steps": [1, 2, 3, 4, 5]}, "npk": {"source": "calculated", "soilType": "black", "n": 40, "p": 20, "k": 10, "ureaKgPerAcre": 69.6, "dapKgPerAcre": 34.8, "mopKgPerAcre": 20.0, "calculatedAt": "2026-11-29T07:00:00+00:00"}},
             {"id": "cc-2", "userId": "u-1", "crop": "Cotton", "season": "kharif", "areaAcres": 1.5, "stage": "growing", "fromPlanner": True, "createdAt": "2026-11-25T06:00:00+00:00", "planDetails": {"steps": [1, 2, 3]}},
             {"id": "cc-3", "userId": "u-1", "crop": "Soybean", "season": "kharif", "areaAcres": 2.5, "stage": "growing", "fromPlanner": False, "createdAt": "2026-11-20T06:00:00+00:00"},
             {"id": "cc-4", "userId": "u-2", "crop": "Maize", "season": "kharif", "areaAcres": 5.0, "stage": "harvested", "fromPlanner": False, "createdAt": "2026-10-01T06:00:00+00:00"},
+            {"id": "cc-5", "userId": "u-1", "crop": "Bajra", "season": "Rabi", "areaAcres": 1.0, "stage": "growing", "status": "deleted", "isDeleted": True, "deletedAt": "2026-11-30T06:00:00+00:00", "deletedBy": "u-1", "deletedByRole": "farmer", "fromPlanner": False, "createdAt": "2026-11-28T06:00:00+00:00"},
         ]
+        deleted = request.url.params.get("deleted")
+        if deleted == "true":
+            all_rows = [r for r in all_rows if r.get("isDeleted")]
+        elif deleted == "false":
+            all_rows = [r for r in all_rows if not r.get("isDeleted")]
         if planner == "true":
             all_rows = [r for r in all_rows if r["fromPlanner"]]
         elif planner == "false":
@@ -524,10 +535,61 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
         ], "total": 2, "metrics": {"totalScans": 2, "lowConfidenceRatePercent": 50.0}})
 
     if path == "/v1/admin/lots" and request.method == "GET":
-        return ok({"data": [
-            {"id": "lot-1", "crop": "Tomato", "farmerId": "u-1", "quantityQuintals": 10, "expectedRate": 1500, "status": "open", "createdAt": "2026-11-28T06:00:00+00:00"},
+        rows = [
+            {"id": "lot-1", "crop": "Tomato", "farmerId": "u-1", "variety": "Bhagwa", "grade": "A", "quantityQuintals": 10, "quantityQuintal": 10, "expectedRate": 1500, "expectedPricePerQuintal": 1500, "harvestDate": "2026-11-27", "village": "Niphad", "location": "Niphad Phata", "photos": ["https://example.com/p1.jpg"], "status": "open", "createdAt": "2026-11-28T06:00:00+00:00"},
             {"id": "lot-2", "crop": "Onion", "farmerId": "u-1", "quantityQuintals": 25, "expectedRate": 2200, "status": "sold", "createdAt": "2026-11-20T06:00:00+00:00", "updatedAt": "2026-11-25T06:00:00+00:00"},
-        ], "total": 2})
+        ]
+        status = request.url.params.get("status")
+        if status:
+            rows = [r for r in rows if r["status"] == status]
+        return ok({"data": rows, "total": len(rows)})
+
+    if path == "/v1/admin/chat/rooms" and request.method == "GET":
+        only_farmers = request.url.params.get("onlyFarmers") == "true"
+        rows = [
+            {
+                "id": "dm_u-vyapari-1_u-1", "kind": "direct", "crop": "potato", "hasFarmer": True,
+                "farmerParty": {"id": "u-1", "name": "Ram Singh", "phone": "+919999999999", "persona": "farmer"},
+                "otherParty": {"id": "u-vyapari-1", "name": "Vijay Vyapari", "phone": "+919900011122", "persona": "broker"},
+                "counterpartyPersona": "broker", "lastMessageAt": "2026-12-15T08:01:00+00:00",
+                "lastMessageText": "Yes, grade A.", "sealed": False, "createdAt": "2026-12-15T08:00:00+00:00", "messageCount": 2,
+            },
+            {
+                "id": "dm_u-trans-1_u-vyapari-1", "kind": "direct", "crop": "", "hasFarmer": False,
+                "farmerParty": {"id": "u-vyapari-1", "name": "Vijay Vyapari", "phone": "+919900011122", "persona": "broker"},
+                "otherParty": {"id": "u-trans-1", "name": "Transporter One", "phone": "+919900033344", "persona": "transport"},
+                "counterpartyPersona": "transport", "lastMessageAt": None,
+                "lastMessageText": "", "sealed": True, "createdAt": "2026-12-15T07:00:00+00:00", "messageCount": 0,
+            },
+        ]
+        if only_farmers:
+            rows = [r for r in rows if r["hasFarmer"]]
+        return ok({"data": rows, "total": len(rows), "page": 1, "pageSize": 20, "personaOptions": ["broker"]})
+
+    if path.startswith("/v1/admin/chat/rooms/") and path.endswith("/messages") and request.method == "GET":
+        return ok({
+            "room": {
+                "id": "dm_u-vyapari-1_u-1", "kind": "direct", "crop": "potato", "hasFarmer": True,
+                "farmerParty": {"id": "u-1", "name": "Ram Singh", "phone": "+919999999999", "persona": "farmer"},
+                "otherParty": {"id": "u-vyapari-1", "name": "Vijay Vyapari", "phone": "+919900011122", "persona": "broker"},
+                "counterpartyPersona": "broker", "sealed": False, "createdAt": "2026-12-15T08:00:00+00:00",
+            },
+            "data": [
+                {"id": "msg-1", "fromId": "u-1", "fromName": "Ram", "text": "Is 20q available?", "createdAt": "2026-12-15T08:00:30+00:00", "sender": {"id": "u-1", "name": "Ram Singh", "phone": "+919999999999", "persona": "farmer"}},
+                {"id": "msg-2", "fromId": "u-vyapari-1", "fromName": "Vijay", "text": "Yes, grade A.", "createdAt": "2026-12-15T08:01:00+00:00", "sender": {"id": "u-vyapari-1", "name": "Vijay Vyapari", "phone": "+919900011122", "persona": "broker"}},
+            ],
+            "total": 2, "page": 1, "pageSize": 100,
+        })
+
+    if path.startswith("/v1/admin/chat/rooms/") and path.endswith("/seal") and request.method == "POST":
+        sealed = bool(body.get("sealed", True))
+        return ok({"id": "dm_u-vyapari-1_u-1", "kind": "direct", "sealed": sealed, "sealReason": "dispute review"})
+
+    if path.startswith("/v1/admin/chat/users/") and path.endswith("/mute") and request.method == "POST":
+        return ok({"userId": path.split("/")[5], "chatMutedUntil": "2026-12-16T08:00:00+00:00", "hours": body.get("hours", 24)})
+
+    if path.startswith("/v1/admin/chat/users/") and path.endswith("/unmute") and request.method == "POST":
+        return ok({"userId": path.split("/")[5], "chatMutedUntil": None})
 
     if path == "/v1/admin/transport/bookings" and request.method == "GET":
         return ok({"data": [
@@ -643,9 +705,9 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     # --- Modules 04.08/04.09: transporter + women hub admin surfaces ---
     if path == "/v1/admin/transport/vehicles" and request.method == "GET":
         return ok({"data": [
-            {"id": "veh-1", "vehicleNo": "MH-12-AB-1234", "type": "truck", "ownerId": "u-2", "capacityTonnes": 8, "docStatus": "verified", "createdAt": "2026-11-20T06:00:00+00:00"},
-            {"id": "veh-2", "vehicleNo": "MH-14-CD-5678", "type": "pickup", "ownerId": "u-2", "capacityTonnes": 1.5, "docStatus": "pending", "createdAt": "2026-11-28T06:00:00+00:00"},
-            {"id": "veh-3", "vehicleNo": "MH-16-EF-9012", "type": "truck", "ownerId": "u-2", "capacityTonnes": 10, "docStatus": "suspended", "createdAt": "2026-10-01T06:00:00+00:00"},
+            {"id": "veh-1", "vehicleNo": "MH-12-AB-1234", "type": "truck", "ownerId": "u-2", "ownerName": "Broker Vijay", "ownerPhone": "+919888888888", "capacityTonnes": 8, "docStatus": "verified", "assignedDriverName": "Ramesh Driver", "driverPhone": "+91990000001", "permitType": "State Permit", "perKmRate": 35, "availableNow": True, "createdAt": "2026-11-20T06:00:00+00:00"},
+            {"id": "veh-2", "vehicleNo": "MH-14-CD-5678", "type": "pickup", "ownerId": "u-2", "ownerName": "Broker Vijay", "ownerPhone": "+919888888888", "capacityTonnes": 1.5, "docStatus": "pending", "availableNow": False, "createdAt": "2026-11-28T06:00:00+00:00"},
+            {"id": "veh-3", "vehicleNo": "MH-16-EF-9012", "type": "truck", "ownerId": "u-2", "ownerName": "Broker Vijay", "ownerPhone": "+919888888888", "capacityTonnes": 10, "docStatus": "suspended", "createdAt": "2026-10-01T06:00:00+00:00"},
         ], "total": 3})
 
     if path == "/v1/admin/transport/vehicles" and request.method == "POST":

@@ -138,15 +138,17 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, opts: { json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+async function request<T>(method: string, path: string, opts: { json?: unknown; form?: FormData; headers?: Record<string, string> } = {}): Promise<T> {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   const token = getAccessToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  let body: string | undefined;
+  let body: string | FormData | undefined;
   if (opts.json !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.json);
+  } else if (opts.form !== undefined) {
+    body = opts.form; // browser sets the multipart boundary
   }
 
   const res = await fetch(path, { method, headers, body });
@@ -223,7 +225,17 @@ export const api = {
     return request<PersonasSummary>('GET', `/api/personas/summary${suffix}`);
   },
 
-  logExport: (widget: string, format: 'csv' | 'json', reason: string) =>
+  personaUsers: (personaKey: string, params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ data: AdminUser[]; total: number; page?: number; totalPages?: number }>(
+      'GET',
+      `/api/personas/${encodeURIComponent(personaKey)}/users${suffix}`,
+    );
+  },
+
+  logExport: (widget: string, format: 'csv' | 'json' | 'pdf', reason: string) =>
     request<{ ok: boolean }>('POST', '/api/dashboard/export', {
       json: { widget, format, reason },
     }),
@@ -595,6 +607,12 @@ export interface VyapariViewData {
   tabsData?: Record<string, { rows: Record<string, unknown>[]; total: number }>;
   metrics?: Record<string, unknown>;
   analysisTypes?: { value: string; label: string }[];
+  cropOptions?: { value: string; label: string }[];
+  gradeOptions?: { value: string; label: string }[];
+  machineTypeOptions?: { value: string; label: string }[];
+  vehicleTypeOptions?: { value: string; label: string }[];
+  categoryOptions?: { value: string; label: string }[];
+  [key: string]: unknown;
 }
 
 export const vyapariApi = {
@@ -716,12 +734,17 @@ export const transporterApi = {
 };
 
 export const womenHubApi = {
-  overview: () =>
-    request<{
+  overview: (params: Record<string, string | number | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
       kpis: Record<string, number>;
       recentIncome: Record<string, unknown>[];
       recentGardens: Record<string, unknown>[];
-    }>('GET', '/api/personas/women-hub/overview'),
+      window?: { start: string | null; end: string | null; range: string };
+    }>('GET', `/api/personas/women-hub/overview${suffix}`);
+  },
 
   view: (view: string, params: Record<string, string | number | undefined> = {}) => {
     const qs = new URLSearchParams();
@@ -759,7 +782,39 @@ export const commonApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<VyapariViewData>('GET', `/api/common/${encodeURIComponent(view)}${suffix}`);
   },
+
+  createScheme: (payload: Record<string, unknown>, reason: string) =>
+    request<{ success: boolean; scheme: Record<string, unknown> }>('POST', '/api/common/government-schemes', {
+      json: payload,
+      headers: { 'X-Audit-Reason': reason },
+    }),
+
+  /** Publish a news item to the News hub of every persona. */
+  createNews: (payload: Record<string, unknown>, reason: string) =>
+    request<{ success: boolean; news: Record<string, unknown> }>('POST', '/api/common/agriculture-news', {
+      json: payload,
+      headers: { 'X-Audit-Reason': reason },
+    }),
+
+  /** Per-user AI decision log for the admin PDF report (05.04). */
+  aiUserDecisions: (userId: string, params: { feature?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.feature) qs.set('feature', params.feature);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<AiUserDecisionsResponse>(
+      'GET',
+      `/api/common/ai-analysis/users/${encodeURIComponent(userId)}/decisions${suffix}`,
+    );
+  },
 };
+
+export interface AiUserDecisionsResponse {
+  user: { id: string; name: string; phone: string; personas: unknown };
+  kpis: { total: number; runs30d: number; failures: number; avgConfidence: number | null; features: number };
+  byFeature: { feature: string; runs: number; runs30d: number; failures: number; avgConfidence: number | null }[];
+  rows: Record<string, unknown>[];
+  total: number;
+}
 
 /* --- Module 06: Reports & Exports engine --- */
 
@@ -821,6 +876,93 @@ export const reportsApi = {
   removeJob: (id: string) => request<void>('DELETE', `/api/reports/jobs/${encodeURIComponent(id)}`),
 
   downloadUrl: (id: string) => `/api/reports/jobs/${encodeURIComponent(id)}/download`,
+};
+
+/* --- Peer-to-peer chat logs & moderation --- */
+
+export interface ChatParty {
+  id: string;
+  name: string;
+  phone: string;
+  persona: string;
+  personaLabel?: string;
+  chatMutedUntil?: string | null;
+  chatStrikes?: number;
+  chatSuspended?: boolean;
+}
+
+export interface ChatRoom {
+  id: string;
+  kind: string;
+  kindLabel?: string;
+  crop: string;
+  farmerParty: ChatParty;
+  otherParty: ChatParty;
+  hasFarmer: boolean;
+  counterpartyPersona: string;
+  lastMessageAt?: string | null;
+  lastMessageText: string;
+  sealed: boolean;
+  sealedAt?: string | null;
+  sealReason?: string;
+  sealedByDispute?: string | null;
+  createdAt: string;
+  messageCount?: number;
+  hasMutedParty?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  fromId: string;
+  fromName: string;
+  fromSide?: string;
+  text?: string;
+  imageUrl?: string | null;
+  audioUrl?: string | null;
+  createdAt: string;
+  sender?: ChatParty;
+}
+
+export interface ChatRoomsResponse {
+  rows: ChatRoom[];
+  total: number;
+  page: number;
+  pageSize: number;
+  kpis: { totalChats: number; activeChats: number; sealedChats: number; messagesTotal: number };
+  personaOptions: { value: string; label: string }[];
+}
+
+export interface ChatMessagesResponse {
+  room: ChatRoom;
+  data: ChatMessage[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const chatApi = {
+  rooms: (params: Record<string, string | number | boolean | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<ChatRoomsResponse>('GET', `/api/chat/rooms${suffix}`);
+  },
+
+  messages: (roomId: string, params: Record<string, string | number | boolean | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<ChatMessagesResponse>('GET', `/api/chat/rooms/${encodeURIComponent(roomId)}/messages${suffix}`);
+  },
+
+  seal: (roomId: string, body: { sealed: boolean; reason: string }) =>
+    request<ChatRoom>('POST', `/api/chat/rooms/${encodeURIComponent(roomId)}/seal`, { json: body }),
+
+  mute: (userId: string, body: { hours: number; reason: string }) =>
+    request<{ userId: string; chatMutedUntil: string | null }>('POST', `/api/chat/users/${encodeURIComponent(userId)}/mute`, { json: body }),
+
+  unmute: (userId: string, body: { reason: string }) =>
+    request<{ userId: string; chatMutedUntil: string | null }>('POST', `/api/chat/users/${encodeURIComponent(userId)}/unmute`, { json: body }),
 };
 
 /* --- Module 07: Audit Log (read-only) --- */

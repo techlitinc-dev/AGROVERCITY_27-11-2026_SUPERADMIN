@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { transporterApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -39,8 +38,6 @@ export default function TransporterOverviewPage() {
         <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} />
         <KpiStat label="Trip revenue (30d)" value={k ? `₹${fmtNum(k.tripRevenue30d)}` : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="transporter" basePath="/personas/transporter" />
 
       <section className="card p-5">
         <div className="mb-3 flex items-center justify-between">

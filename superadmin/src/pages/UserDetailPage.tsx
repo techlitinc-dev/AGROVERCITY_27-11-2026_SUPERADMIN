@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import ChatLogsPanel from '../components/ChatLogsPanel';
 import Modal from '../components/Modal';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import {
@@ -124,6 +125,7 @@ function PagedList<T extends { id?: string }>({
 const ACTIVITY_TABS = [
   { key: 'logins', label: 'Login activity' },
   { key: 'activity', label: 'Activity log' },
+  { key: 'chats', label: 'Chats' },
   { key: 'sessions', label: 'Active sessions' },
   { key: 'admin', label: 'Admin actions' },
 ] as const;
@@ -132,6 +134,7 @@ type ActivityTab = (typeof ACTIVITY_TABS)[number]['key'];
 
 /** Tabbed per-user activity viewer behind the "User Activity" button. */
 function UserActivityModal({
+  userId,
   userName,
   fetchLogins,
   fetchActivities,
@@ -140,6 +143,7 @@ function UserActivityModal({
   onRevoke,
   onClose,
 }: {
+  userId: string;
   userName: string;
   fetchLogins: (page: number) => Promise<{ items: UserLoginEntry[]; total: number }>;
   fetchActivities: (page: number) => Promise<{ items: UserActivityEntry[]; total: number }>;
@@ -166,7 +170,8 @@ function UserActivityModal({
           </button>
         ))}
       </div>
-      <div className="max-h-96 overflow-y-auto pr-1">
+      <div className={`${tab === 'chats' ? 'max-h-[36rem]' : 'max-h-96'} overflow-y-auto pr-1`}>
+        {tab === 'chats' && <ChatLogsPanel userId={userId} compact />}
         {tab === 'logins' && (
           <PagedList
             fetchPage={fetchLogins}
@@ -841,6 +846,7 @@ export default function UserDetailPage() {
 
       {activityOpen && (
         <UserActivityModal
+          userId={userId}
           userName={profile?.full_name ?? userId}
           fetchLogins={fetchLogins}
           fetchActivities={fetchActivities}

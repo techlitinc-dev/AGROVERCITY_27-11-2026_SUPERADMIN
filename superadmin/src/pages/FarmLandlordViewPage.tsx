@@ -1,7 +1,7 @@
 import ModuleViewPage, { type ModuleViewConfig } from './ModuleViewPage';
 import { farmLandlordApi } from '../lib/api';
 
-const LANDLORD_VIEWS: Record<string, ModuleViewConfig> = {
+export const LANDLORD_VIEWS: Record<string, ModuleViewConfig> = {
   connections: {
     title: 'My Connections',
     description: 'Follow relationships involving farm landlords — remove invalid connections.',

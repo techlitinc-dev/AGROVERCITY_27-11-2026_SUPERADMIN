@@ -15,7 +15,7 @@ KPIs: total vyaparis · active this week · requirements posted (30d) · connect
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Find Produce · Mandi Prices · My Connections · Post Requirement
-- **COMMON FEATURES**: 16 hubs pre-filtered to Agri Vyapari.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Agri Vyapari.
 
 ## Feature views
 

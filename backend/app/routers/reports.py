@@ -82,22 +82,22 @@ _VIEW_LABELS = {
 
 _COMMON_VIEWS = {
     "ads-promotions": None, "agri-market": ["products", "orders"],
-    "agriculture-news-audio": None, "ai-analysis": None, "ai-crop-scanner": None,
+    "agriculture-news": None, "ai-analysis": None, "ai-crop-scanner": None,
     "climate": None, "coins-rewards": ["balances", "ledger"], "courses": ["courses", "enrollments"],
     "government-schemes": ["schemes", "applications"], "invite-earn": ["referrals", "chains"],
     "my-diary": None, "my-land-records": None, "profit-loss": ["entries", "summaries"],
-    "ratings-reviews": None, "saved-following": ["saved", "following"], "tree-plantation": None,
+    "ratings-reviews": None, "saved-following": ["saved", "following"],
 }
 
 _COMMON_LABELS = {
     "ads-promotions": "Ads & Promotions", "agri-market": "Agri Market",
-    "agriculture-news-audio": "News & Audio", "ai-analysis": "AI Analysis",
+    "agriculture-news": "News", "ai-analysis": "AI Analysis",
     "ai-crop-scanner": "AI Crop Scanner", "climate": "Climate",
     "coins-rewards": "Coins & Rewards", "courses": "Courses",
     "government-schemes": "Govt Schemes", "invite-earn": "Invite & Earn",
     "my-diary": "My Diary", "my-land-records": "My Land Records",
     "profit-loss": "Profit & Loss", "ratings-reviews": "Ratings & Reviews",
-    "saved-following": "Saved & Following", "tree-plantation": "Tree Plantation",
+    "saved-following": "Saved & Following",
 }
 
 

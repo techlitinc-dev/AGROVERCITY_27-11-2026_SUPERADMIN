@@ -95,10 +95,21 @@ def _enrich_crops(rows: list[dict], users: dict[str, dict]) -> list[dict]:
                     area = candidate
                     break
         stage = row.get("stage") or row.get("status")
+        is_deleted = bool(
+            row.get("isDeleted")
+            or row.get("deletedAt")
+            or str(row.get("status") or "").strip().lower() == "deleted"
+        )
         enriched.append({
             **row,
             "areaAcres": area,
             "stage": stage,
+            "status": "deleted" if is_deleted else (row.get("status") or stage or ""),
+            "isDeleted": is_deleted,
+            "deletedAt": row.get("deletedAt") or "",
+            "deletedBy": row.get("deletedBy") or "",
+            "deletedByRole": row.get("deletedByRole") or "",
+            "deleteReason": row.get("deleteReason") or "",
             "source": "AI Plan" if row.get("fromPlanner") else "Manual",
             "farmerName": user.get("name") or "",
             "farmerPhone": user.get("phone") or "",
@@ -130,7 +141,7 @@ async def overview(request: Request):
     farmers = [u for u in users if str(u.get("primaryProfile") or u.get("activeProfile") or "").lower() in FARMER_PROFILES]
     verified = sum(1 for u in farmers if str(u.get("kycStatus", "")).lower() == "verified")
 
-    crops = _rows(await _get(client, headers, "/v1/admin/crop-cycles", page=1, pageSize=100))
+    crops = _rows(await _get(client, headers, "/v1/admin/crop-cycles", deleted="false", page=1, pageSize=100))
     lots = _rows(await _get(client, headers, "/v1/admin/lots", page=1, pageSize=100))
     trips = _rows(await _get(client, headers, "/v1/admin/transport/bookings", page=1, pageSize=100))
 
@@ -153,11 +164,11 @@ async def ai_crop_plan(request: Request, crop: str = "", page: int = 1, pageSize
     client = get_http(request)
     headers = pass_through_headers(request)
     payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/crop-cycles", planner="true", crop=crop, page=page, pageSize=pageSize),
+        _get(client, headers, "/v1/admin/crop-cycles", planner="true", deleted="false", crop=crop, page=page, pageSize=pageSize),
         _user_directory(client, headers),
     )
     rows = _enrich_crops(_rows(payload), users)
-    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="true", page=1, pageSize=100)), users)
+    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="true", deleted="false", page=1, pageSize=100)), users)
     crop_counts: dict[str, int] = {}
     step_counts = []
     for r in wide:
@@ -297,45 +308,125 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
 
 
 @router.get("/crops")
-async def crops(request: Request, crop: str = "", stage: str = "", source: str = "", page: int = 1, pageSize: int = 50):
-    """All farmer crop cycles — both manual registrations and confirmed AI plans
-    (Android confirms plans with fromPlanner=True, so planner=false hid them)."""
+async def crops(request: Request, crop: str = "", stage: str = "", source: str = "", status: str = "", page: int = 1, pageSize: int = 50):
+    """All farmer crop cycles — manual + AI plans, including soft-deleted rows
+    (status=active|deleted filters them; KPIs always count active crops only)."""
     client = get_http(request)
     headers = pass_through_headers(request)
     payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/crop-cycles", crop=crop, stage=stage, page=page, pageSize=pageSize),
+        _get(client, headers, "/v1/admin/crop-cycles", crop=crop, page=page, pageSize=pageSize),
         _user_directory(client, headers),
     )
     rows = _enrich_crops(_rows(payload), users)
     wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", page=1, pageSize=100)), users)
+    if stage:
+        rows = [r for r in rows if stage.lower() in str(r.get("stage") or "").lower()]
+        wide = [r for r in wide if stage.lower() in str(r.get("stage") or "").lower()]
     if source in ("planner", "manual"):
         want_planner = source == "planner"
         rows = [r for r in rows if bool(r.get("fromPlanner")) is want_planner]
         wide = [r for r in wide if bool(r.get("fromPlanner")) is want_planner]
-    growing = sum(1 for r in wide if str(r.get("stage") or r.get("status") or "").lower() == "growing")
-    harvested = sum(1 for r in wide if str(r.get("stage") or r.get("status") or "").lower() in ("harvested", "completed"))
+    if status in ("active", "deleted"):
+        want_deleted = status == "deleted"
+        rows = [r for r in rows if bool(r.get("isDeleted")) is want_deleted]
+    active_wide = [r for r in wide if not r.get("isDeleted")]
+    growing = sum(1 for r in active_wide if str(r.get("stage") or r.get("status") or "").lower() == "growing")
+    harvested = sum(1 for r in active_wide if str(r.get("stage") or r.get("status") or "").lower() in ("harvested", "completed"))
     return {
         "kpis": {
-            "registered": len(wide),
-            "hectares": round(sum(float(r.get("areaAcres") or 0) for r in wide) * 0.4047, 1),
+            "registered": len(active_wide),
+            "hectares": round(sum(float(r.get("areaAcres") or 0) for r in active_wide) * 0.4047, 1),
             "growing": growing,
             "harvested": harvested,
         },
         "rows": rows,
-        "total": len(rows) if source else payload.get("total", len(rows)),
+        "total": len(rows) if (source or status or stage) else payload.get("total", len(rows)),
         "page": page,
         "pageSize": pageSize,
     }
 
 
+def _lot_location(row: dict) -> str:
+    parts: list[str] = []
+    village = str(row.get("village") or "").strip()
+    if village:
+        parts.append(village)
+    loc = row.get("location")
+    if isinstance(loc, dict):
+        candidates = (loc.get("village"), loc.get("district"), loc.get("state"))
+    elif loc:
+        candidates = (loc,)
+    else:
+        candidates = ()
+    for val in candidates:
+        text = str(val or "").strip()
+        if text and text.lower() not in {p.lower() for p in parts}:
+            parts.append(text)
+    return ", ".join(parts)
+
+
+def _enrich_lots(rows: list[dict], users: dict[str, dict]) -> list[dict]:
+    enriched = []
+    for row in rows:
+        uid = str(row.get("farmerId") or row.get("userId") or row.get("sellerId") or "")
+        user = users.get(uid) or {}
+        qty = row.get("quantityQuintals")
+        if qty is None:
+            qty = row.get("quantityQuintal") if row.get("quantityQuintal") is not None else row.get("quantity")
+        rate = row.get("expectedRate")
+        if rate is None:
+            rate = row.get("expectedPricePerQuintal")
+        photos = row.get("photos")
+        if not isinstance(photos, list):
+            photos = [photos] if photos else []
+        photos = [p for p in photos if p]
+        enriched.append({
+            **row,
+            "quantityQuintals": qty,
+            "expectedRate": rate,
+            "variety": row.get("variety") or "",
+            "grade": row.get("grade") or "",
+            "harvestDate": row.get("harvestDate") or "",
+            "locationLabel": _lot_location(row),
+            "photos": photos,
+            "photoCount": len(photos),
+            "status": str(row.get("status") or "open"),
+            "farmerName": user.get("name") or "",
+            "farmerPhone": user.get("phone") or "",
+            "_user": {
+                "id": uid,
+                "name": user.get("name") or "",
+                "phone": user.get("phone") or "",
+                "persona": user.get("primaryProfile") or user.get("activeProfile") or "farmer",
+            },
+        })
+    return enriched
+
+
 @router.get("/produce")
-async def produce(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def produce(request: Request, status: str = "", crop: str = "", grade: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/lots", status=status, page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/lots", page=1, pageSize=100))
+    payload, users = await asyncio.gather(
+        _get(client, headers, "/v1/admin/lots", status=status, page=page, pageSize=min(pageSize, 100)),
+        _user_directory(client, headers),
+    )
+    rows = _enrich_lots(_rows(payload), users)
+    wide = _enrich_lots(_rows(await _get(client, headers, "/v1/admin/lots", page=1, pageSize=100)), users)
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+    if grade:
+        rows = [r for r in rows if str(r.get("grade") or "").lower() == grade.lower()]
     sold_30d = [r for r in wide if str(r.get("status", "")).lower() in _SOLD_LOT and _in_last_days(r.get("updatedAt") or r.get("createdAt"), 30)]
+    crop_counts: dict[str, int] = {}
+    grade_counts: dict[str, int] = {}
+    for r in wide:
+        name = str(r.get("crop") or "").strip()
+        if name:
+            crop_counts[name] = crop_counts.get(name, 0) + 1
+        g = str(r.get("grade") or "").strip()
+        if g:
+            grade_counts[g] = grade_counts.get(g, 0) + 1
     return {
         "kpis": {
             "listings30d": sum(1 for r in wide if _in_last_days(r.get("createdAt") or r.get("listedAt"), 30)),
@@ -344,9 +435,11 @@ async def produce(request: Request, status: str = "", page: int = 1, pageSize: i
             "qtySold30d": round(sum(float(r.get("quantityQuintals") or 0) for r in sold_30d), 1),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
+        "total": len(rows) if (crop or grade) else payload.get("total", len(rows)),
         "page": page,
         "pageSize": pageSize,
+        "cropOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(crop_counts.items())],
+        "gradeOptions": [{"value": k, "label": f"Grade {k} ({v})"} for k, v in sorted(grade_counts.items())],
     }
 
 
@@ -375,25 +468,122 @@ async def rent_land(request: Request, status: str = "", page: int = 1, pageSize:
     }
 
 
+def _fmt_day(value) -> str:
+    dt = _parse_dt(str(value or "")[:10])
+    return dt.strftime("%d/%m/%Y") if dt else ""
+
+
+def _period_label(start, end) -> str:
+    a = _fmt_day(start)
+    b = _fmt_day(end)
+    if a and b and a != b:
+        return f"{a} – {b}"
+    return a or b or "—"
+
+
+def _enrich_machinery_demands(rows: list[dict], users: dict[str, dict]) -> list[dict]:
+    enriched = []
+    for row in rows:
+        uid = str(row.get("userId") or "")
+        user = users.get(uid) or {}
+        quotes = [q for q in (row.get("quotes") or []) if isinstance(q, dict)]
+        rates = [float(q["rateRupees"]) for q in quotes if isinstance(q.get("rateRupees"), (int, float))]
+        enriched.append({
+            **row,
+            "machineType": row.get("machineType") or "",
+            "period": _period_label(row.get("dateFrom"), row.get("dateTo")),
+            "village": row.get("village") or "",
+            "acres": row.get("acres") or 0,
+            "budgetPerHourRupees": row.get("budgetPerHourRupees"),
+            "quoteCount": len(quotes),
+            "lowestQuoteRupees": min(rates) if rates else None,
+            "quotes": quotes,
+            "notes": row.get("notes") or "",
+            "status": str(row.get("status") or "open"),
+            "_user": {
+                "id": uid,
+                "name": user.get("name") or row.get("userName") or "",
+                "phone": user.get("phone") or "",
+                "persona": user.get("primaryProfile") or user.get("activeProfile") or "farmer",
+            },
+        })
+    return enriched
+
+
+def _enrich_machinery_bookings(rows: list[dict], users: dict[str, dict]) -> list[dict]:
+    enriched = []
+    for row in rows:
+        uid = str(row.get("userId") or row.get("farmerId") or "")
+        user = users.get(uid) or {}
+        period = _period_label(row.get("date") or row.get("dateFrom"), row.get("dateTo") or row.get("date"))
+        slot = str(row.get("slotName") or "").strip()
+        enriched.append({
+            **row,
+            "equipmentName": row.get("equipmentName") or row.get("machineType") or "",
+            "period": f"{period} · {slot}" if slot else period,
+            "rentRupees": row.get("rentRupees") if row.get("rentRupees") is not None else row.get("totalRent"),
+            "status": str(row.get("status") or "pending"),
+            "_user": {
+                "id": uid,
+                "name": user.get("name") or row.get("farmerName") or "",
+                "phone": user.get("phone") or "",
+                "persona": user.get("primaryProfile") or user.get("activeProfile") or "farmer",
+            },
+        })
+    return enriched
+
+
 @router.get("/rent-machinery")
-async def rent_machinery(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def rent_machinery(request: Request, status: str = "", machineType: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/equipment/bookings", status=status or "all", page=page, pageSize=min(pageSize, 100))
-    all_rows = _rows(payload)
-    rows = [r for r in all_rows if r.get("entryType", "booking") == "booking"]
-    wide = [r for r in _rows(await _get(client, headers, "/v1/admin/equipment/bookings", status="all", page=1, pageSize=100)) if r.get("entryType", "booking") == "booking"]
-    active = [r for r in wide if str(r.get("status", "")).lower() in _ACCEPTED]
-    completed_30d = [r for r in wide if str(r.get("status", "")).lower() in _COMPLETED and _in_last_days(r.get("updatedAt") or r.get("createdAt"), 30)]
+    demands_payload, bookings_payload, users = await asyncio.gather(
+        _get(client, headers, "/v1/admin/equipment/demand-posts", page=1, pageSize=100),
+        _get(client, headers, "/v1/admin/equipment/bookings", status="all", page=1, pageSize=100),
+        _user_directory(client, headers),
+    )
+    all_demands = _enrich_machinery_demands(_rows(demands_payload), users)
+    all_bookings = _enrich_machinery_bookings(
+        [r for r in _rows(bookings_payload) if r.get("entryType", "booking") == "booking"],
+        users,
+    )
+
+    demands = all_demands
+    bookings = all_bookings
+    if status:
+        demands = [r for r in demands if str(r.get("status") or "").lower() == status.lower()]
+        bookings = [r for r in bookings if str(r.get("status") or "").lower() == status.lower()]
+    if machineType:
+        needle = machineType.lower()
+        demands = [r for r in demands if needle in str(r.get("machineType") or "").lower()]
+        bookings = [r for r in bookings if needle in f"{r.get('equipmentName') or ''} {r.get('equipmentType') or ''}".lower()]
+
+    active = [r for r in all_bookings if str(r.get("status", "")).lower() in _ACCEPTED]
+    completed_30d = [r for r in all_bookings if str(r.get("status", "")).lower() in _COMPLETED and _in_last_days(r.get("updatedAt") or r.get("createdAt"), 30)]
+    machine_counts: dict[str, int] = {}
+    for r in all_demands:
+        name = str(r.get("machineType") or "").strip()
+        if name:
+            machine_counts[name] = machine_counts.get(name, 0) + 1
+    for r in all_bookings:
+        name = str(r.get("equipmentName") or "").strip()
+        if name:
+            machine_counts[name] = machine_counts.get(name, 0) + 1
+
     return {
         "kpis": {
-            "bookings30d": sum(1 for r in wide if _in_last_days(r.get("createdAt"), 30)),
+            "requests30d": sum(1 for r in all_demands if _in_last_days(r.get("createdAt"), 30)),
+            "openRequests": sum(1 for r in all_demands if str(r.get("status", "")).lower() == "open"),
             "activeRentals": len(active),
-            "completed": len(completed_30d),
-            "revenue30d": round(sum(float(r.get("rentRupees") or r.get("totalRent") or 0) for r in completed_30d), 2),
+            "revenue30d": round(sum(float(r.get("rentRupees") or 0) for r in completed_30d), 2),
         },
-        "rows": rows,
-        "total": len(rows),
+        "rows": demands,
+        "total": len(demands),
+        "tabsData": {
+            "demands": {"rows": demands, "total": len(demands)},
+            "bookings": {"rows": bookings, "total": len(bookings)},
+        },
+        "machineTypeOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(machine_counts.items())],
         "page": page,
         "pageSize": pageSize,
     }

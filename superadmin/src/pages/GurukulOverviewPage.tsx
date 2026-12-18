@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { gurukulApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -38,8 +37,6 @@ export default function GurukulOverviewPage() {
         <KpiStat label="Completions (30d)" value={k ? fmtNum(k.completions30d) : '—'} />
         <KpiStat label="Questions answered" value={k ? `${fmtNum(k.questionsAnsweredPct)}%` : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="gurukulInstructor" basePath="/personas/gurukul-instructor" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

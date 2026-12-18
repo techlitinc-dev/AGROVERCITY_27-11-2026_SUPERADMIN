@@ -4,10 +4,10 @@ import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
 import PersonaToolbar from '../components/PersonaToolbar';
+import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
 import { api, ApiClientError, type AmsProductsResponse } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-
-type Row = Record<string, unknown>;
+import { cell, compareValues, rowMatchesSearch, rowSortValue, s, type Row } from '../lib/tableCells';
 
 interface FetchResult {
   data: Row[];
@@ -16,7 +16,7 @@ interface FetchResult {
   categories?: string[];
 }
 
-interface FeatureConfig {
+export interface AmsFeatureConfig {
   title: string;
   description: string;
   kpiDefs?: { key: keyof AmsProductsResponse['kpis']; label: string; money?: boolean }[];
@@ -31,30 +31,10 @@ interface FeatureConfig {
   exportName: string;
 }
 
-const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
-const first = (row: Row, keys: string[]): string => {
-  for (const k of keys) if (row[k] !== undefined && row[k] !== null && row[k] !== '') return s(row[k]);
-  return '—';
-};
-const fmtDate = (v: string) => {
-  if (!v) return '—';
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-IN');
-};
-const money = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `₹${fmtNum(Math.round(Number(v)))}`);
-const badge = (text: string, tone: 'emerald' | 'harvest' | 'red' | 'slate' = 'slate') => {
-  const tones = {
-    emerald: 'bg-emerald-100 text-emerald-800',
-    harvest: 'bg-harvest-100 text-harvest-800',
-    red: 'bg-red-100 text-red-700',
-    slate: 'bg-slate-100 text-slate-500',
-  };
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${tones[tone]}`}>{text || '—'}</span>;
-};
 const statusBadge = (status: string) =>
   badge(status, status === 'live' || status === 'active' || status === 'delivered' ? 'emerald' : status === 'pending' ? 'harvest' : status === 'rejected' || status === 'suspended' ? 'red' : 'slate');
 
-const CONFIGS: Record<string, FeatureConfig> = {
+export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
   products: {
     title: 'My Products',
     description: 'Products listed by Agri Market Sellers across shops (newest first).',
@@ -245,7 +225,7 @@ export default function PersonaFeaturePage() {
   const { feature = '' } = useParams();
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('search') ?? '';
-  const config = CONFIGS[feature];
+  const config = AMS_CONFIGS[feature];
 
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [search, setSearch] = useState(initialSearch);
@@ -253,6 +233,7 @@ export default function PersonaFeaturePage() {
   const [pageSize, setPageSize] = useState(config?.pageSize ?? 20);
   const [sortKey, setSortKey] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [kpis, setKpis] = useState<AmsProductsResponse['kpis'] | null>(null);
@@ -289,6 +270,7 @@ export default function PersonaFeaturePage() {
     setPage(1);
     setPageSize(config?.pageSize ?? 20);
     setSortKey('');
+    setDetailRow(null);
   }, [feature, initialSearch, config]);
 
   useEffect(() => {
@@ -315,25 +297,27 @@ export default function PersonaFeaturePage() {
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(total, page * pageSize);
 
-  const sortVal = (r: Row, key: string): unknown => {
-    if (key === 'shop') return r.shopName || r.sellerName || '';
-    if (key === 'status') return r.stockState === 'out_of_stock' ? 'out_of_stock' : r.status;
-    return r[key];
-  };
+  const searchedRows = search.trim() ? rows.filter((r) => rowMatchesSearch(r, search.trim().toLowerCase())) : rows;
   const displayRows = sortKey
-    ? [...rows].sort((a, b) => {
-        const av = sortVal(a, sortKey);
-        const bv = sortVal(b, sortKey);
-        const an = typeof av === 'number' ? av : Number(av);
-        const bn = typeof bv === 'number' ? bv : Number(bv);
-        const cmp = av !== '' && bv !== '' && !Number.isNaN(an) && !Number.isNaN(bn)
-          ? an - bn
-          : s(av).localeCompare(s(bv));
-        return cmp * (sortOrder === 'asc' ? 1 : -1);
-      })
-    : rows;
+    ? [...searchedRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
+    : searchedRows;
 
-  const tableColumns = config.columns.map((c) => ({ ...c, sortable: true }));
+  const tableColumns: Column<Row>[] = [
+    ...config.columns.map((c) => ({ ...c, sortable: true, render: c.render ?? ((r: Row) => cell(r, c.key, c.kind ?? 'text')) })),
+    {
+      key: '__details',
+      label: 'Details',
+      render: (r: Row) => (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setDetailRow(r); }}
+          className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-emerald-100 hover:text-emerald-800"
+        >
+          View
+        </button>
+      ),
+    },
+  ];
   const onSort = (key: string) => {
     if (sortKey === key) setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
     else {
@@ -352,7 +336,12 @@ export default function PersonaFeaturePage() {
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
           {config.description && <p className="mt-1 text-xs text-slate-500">{config.description}</p>}
         </div>
-        <ExportMenu getPayload={exportRows} disabled={loading} />
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => void load()} disabled={loading} className="btn-ghost !py-2 text-xs">
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+          <ExportMenu getPayload={exportRows} disabled={loading} />
+        </div>
       </div>
 
       <PersonaToolbar personaKey="agriMarketSeller" activeView={feature} />
@@ -433,6 +422,7 @@ export default function PersonaFeaturePage() {
           sortKey={sortKey}
           sortOrder={sortOrder}
           onSort={onSort}
+          onRowClick={(r) => setDetailRow(r)}
         />
         {config.paginated && totalPages > 1 && (
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
@@ -458,6 +448,13 @@ export default function PersonaFeaturePage() {
           </div>
         )}
       </div>
+
+      <RecordDetailsDrawer
+        row={detailRow}
+        fields={config.columns}
+        subtitle={config.title}
+        onClose={() => setDetailRow(null)}
+      />
     </div>
   );
 }

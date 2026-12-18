@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app import audit
 from app.upstream import get_http, pass_through_headers
 
 router = APIRouter(prefix="/api/common", tags=["common"])
@@ -59,6 +60,23 @@ async def _get(client, headers, path, **params):
     payload = resp.json()
     if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
         raise HTTPException(status_code=502, detail=payload["error"].get("message", "UPSTREAM_ERROR"))
+    return payload
+
+
+async def _post(client, headers, path, json_body):
+    resp = await client.request("POST", path, headers=headers, json=json_body)
+    if resp.status_code in (401, 403):
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    payload = resp.json()
+    if resp.status_code >= 400:
+        if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+            err = payload["error"]
+            raise HTTPException(
+                status_code=resp.status_code,
+                detail={"code": err.get("code", "UPSTREAM_ERROR"), "message": err.get("message", "UPSTREAM_ERROR"),
+                        "fieldErrors": err.get("fieldErrors", {})},
+            )
+        raise HTTPException(status_code=502, detail=f"upstream {path} returned {resp.status_code}")
     return payload
 
 
@@ -225,11 +243,10 @@ async def agri_market(
     }
 
 
-@router.get("/agriculture-news-audio")
-async def agriculture_news_audio(
+@router.get("/agriculture-news")
+async def agriculture_news(
     request: Request,
     personas: str = "",
-    type: str = "",
     category: str = "",
     language: str = "",
     page: int = 1,
@@ -239,15 +256,15 @@ async def agriculture_news_audio(
     headers = pass_through_headers(request)
     payload = await _get(client, headers, "/v1/admin/content/news")
     rows = _rows(payload)
-    # Audio items are news docs carrying TTS text upstream.
+    # Audio items are news docs carrying TTS text upstream; this view is
+    # news-only, so they are excluded.
     for r in rows:
         r["itemType"] = "audio" if r.get("audioText") else "news"
         r["views"] = r.get("views") or 0
         r["listens"] = r.get("listens") or 0
         r["likes"] = r.get("likes") or 0
         r["shares"] = r.get("shares") or 0
-    if type:
-        rows = [r for r in rows if r["itemType"] == type]
+    rows = [r for r in rows if r["itemType"] != "audio"]
     if category:
         rows = [r for r in rows if category.lower() in str(r.get("category", "")).lower()]
     if language:
@@ -259,7 +276,6 @@ async def agriculture_news_audio(
         "kpis": {
             "items30d": sum(1 for r in published if _in_last_days(r.get("timestamp") or r.get("createdAt"), 30)),
             "views": sum(int(r.get("views") or 0) for r in rows),
-            "listens": sum(int(r.get("listens") or 0) for r in rows),
             "likes": sum(int(r.get("likes") or 0) for r in rows),
             "shares": sum(int(r.get("shares") or 0) for r in rows),
         },
@@ -329,6 +345,7 @@ async def ai_analysis(
         {**r, "moduleLabel": _ai_module_label(str(r.get("module") or "—"))}
         for r in rows
     ]
+    by_module = _ai_run_breakdown(wide, wide_30d)
     return {
         "kpis": {
             "runs30d": len(wide_30d),
@@ -339,10 +356,126 @@ async def ai_analysis(
             "topModuleLabel": _ai_module_label(top_module) if top_module else None,
         },
         "analysisTypes": analysis_types,
+        "byModule": by_module,
         "rows": labelled_rows,
         "total": payload.get("total", len(rows)),
         "page": page,
         "pageSize": pageSize,
+    }
+
+
+def _ai_run_failed(r: dict) -> bool:
+    if r.get("fallbackUsed"):
+        return True
+    answers = r.get("answers")
+    return isinstance(answers, dict) and bool(answers.get("error"))
+
+
+def _ai_run_breakdown(runs: list[dict], runs_30d: list[dict]) -> list[dict]:
+    """Per-module stats over the full run set: totals, 30d, failures, latency, confidence."""
+    def _bucket(rows: list[dict]) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        for r in rows:
+            key = str(r.get("module") or "—")
+            b = out.setdefault(key, {"module": key, "runs": 0, "failures": 0,
+                                     "latencySum": 0.0, "latencyN": 0,
+                                     "confidenceSum": 0.0, "confidenceN": 0})
+            b["runs"] += 1
+            if _ai_run_failed(r):
+                b["failures"] += 1
+            if r.get("latencyMs") is not None:
+                b["latencySum"] += float(r.get("latencyMs") or 0)
+                b["latencyN"] += 1
+            if r.get("confidence") is not None:
+                b["confidenceSum"] += float(r.get("confidence") or 0)
+                b["confidenceN"] += 1
+        return out
+
+    full, recent = _bucket(runs), _bucket(runs_30d)
+    out = []
+    for key, b in full.items():
+        lat_n, conf_n = b["latencyN"], b["confidenceN"]
+        out.append({
+            "module": key,
+            "label": _ai_module_label(key),
+            "runs": b["runs"],
+            "runs30d": recent.get(key, {}).get("runs", 0),
+            "failures": b["failures"],
+            "avgLatencyMs": round(b["latencySum"] / lat_n) if lat_n else None,
+            "avgConfidence": round(b["confidenceSum"] / conf_n, 2) if conf_n else None,
+        })
+    out.sort(key=lambda x: (-x["runs"], x["label"]))
+    return out
+
+
+@router.get("/ai-analysis/users/{user_id}/decisions")
+async def ai_analysis_user_decisions(
+    request: Request,
+    user_id: str,
+    feature: str = "",
+):
+    """Per-user AI decision log for the admin PDF report.
+
+    Proxies the farmer-360 AI analytics surface (it accepts any user id) over
+    the user's own `users/{id}/ai_decisions` subcollection, enriches it with
+    the user brief, and computes the summary tables the report renders.
+    Upstream caps the log read at 100 docs.
+    """
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    payload = await _get(client, headers, f"/v1/admin/farmers/{user_id}/ai-analytics/decisions",
+                         feature=feature, page=1, limit=100)
+    rows = payload.get("decisions") or []
+    brief: dict = {"id": user_id, "name": "", "phone": "", "personas": []}
+    try:
+        up = await _get(client, headers, f"/v1/admin/users/{user_id}/summary")
+        u = up.get("data") or up
+        if isinstance(u, dict):
+            brief.update({
+                "name": u.get("full_name") or u.get("name") or "",
+                "phone": u.get("phone") or "",
+                "personas": u.get("personas") or [],
+            })
+    except HTTPException:
+        pass  # user summary unavailable — report still works, header shows id
+    rows_30d = [r for r in rows if _in_last_days(r.get("at") or r.get("timestamp") or r.get("createdAt"), 30)]
+    confs = [float(r.get("confidence") or 0) for r in rows if r.get("confidence") is not None]
+    feature_buckets: dict[str, dict] = {}
+    for r in rows:
+        key = str(r.get("feature") or r.get("module") or "—")
+        b = feature_buckets.setdefault(key, {"feature": key, "runs": 0, "runs30d": 0, "failures": 0,
+                                             "confidenceSum": 0.0, "confidenceN": 0})
+        b["runs"] += 1
+        if _in_last_days(r.get("at") or r.get("timestamp") or r.get("createdAt"), 30):
+            b["runs30d"] += 1
+        if _ai_run_failed(r):
+            b["failures"] += 1
+        if r.get("confidence") is not None:
+            b["confidenceSum"] += float(r.get("confidence") or 0)
+            b["confidenceN"] += 1
+    by_feature = [
+        {
+            "feature": b["feature"],
+            "runs": b["runs"],
+            "runs30d": b["runs30d"],
+            "failures": b["failures"],
+            "avgConfidence": round(b["confidenceSum"] / b["confidenceN"], 2) if b["confidenceN"] else None,
+        }
+        for b in feature_buckets.values()
+    ]
+    by_feature.sort(key=lambda x: (-x["runs"], x["feature"]))
+    return {
+        "user": brief,
+        "kpis": {
+            "total": len(rows),
+            "runs30d": len(rows_30d),
+            "failures": sum(1 for r in rows if _ai_run_failed(r)),
+            "avgConfidence": round(sum(confs) / len(confs), 2) if confs else None,
+            "features": len(by_feature),
+        },
+        "byFeature": by_feature,
+        "rows": rows,
+        "total": len(rows),
     }
 
 
@@ -590,6 +723,7 @@ async def courses_common(
     return {
         "kpis": {
             "coursesLive": sum(1 for c in wide_c if str(c.get("status", "")).lower() in ("published", "live", "active")),
+            "pendingApproval": sum(1 for c in wide_c if "pending" in str(c.get("status", "")).lower()),
             "enrollments30d": len(enrolled_30d),
             "completions30d": len(completed_30d),
             "completionRate": round(len(completed_all) / len(wide_e) * 100) if wide_e else 0,
@@ -663,6 +797,49 @@ async def government_schemes(
             "applications": {"rows": applications, "total": applications_payload.get("total", len(applications))},
         },
     }
+
+
+@router.post("/government-schemes")
+async def create_government_scheme(request: Request, body: dict):
+    """Add a scheme to the global catalog — visible to every persona in the app.
+
+    Forwards to the upstream audited create (X-Audit-Reason mandatory) and
+    records the action in the gateway-local audit trail as well.
+    """
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    payload = await _post(client, headers, "/v1/admin/schemes", body)
+    scheme = payload.get("scheme") or {}
+    reason = request.headers.get("x-audit-reason") or ""
+    audit.record(
+        module="common",
+        target=str(scheme.get("id") or ""),
+        action="scheme_create",
+        reason=reason,
+        ip=request.client.host if request.client else None,
+    )
+    return payload
+
+
+@router.post("/agriculture-news")
+async def create_agriculture_news(request: Request, body: dict):
+    """Publish a news item — visible in the News hub of every persona.
+
+    Forwards to the upstream audited create (X-Audit-Reason mandatory) and
+    records the action in the gateway-local audit trail as well.
+    """
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    payload = await _post(client, headers, "/v1/admin/content/news", body)
+    news = payload.get("news") or {}
+    audit.record(
+        module="common",
+        target=str(news.get("id") or ""),
+        action="news_create",
+        reason=request.headers.get("x-audit-reason") or "",
+        ip=request.client.host if request.client else None,
+    )
+    return payload
 
 
 @router.get("/invite-earn")
@@ -790,14 +967,17 @@ async def my_land_records(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
+    # The console view is admin-added records only (uploadedByAdmin marker);
+    # user/DigiLocker uploads and listing attachments stay in the per-user KYC
+    # surfaces upstream.
     payload = await _get(client, headers, "/v1/admin/land-records/documents",
-                         status=status, district=district, page=page, pageSize=pageSize)
+                         status=status, district=district, adminOnly="true", page=page, pageSize=pageSize)
     rows = _rows(payload)
     keys = _persona_keys(personas)
     uid_map = await _user_persona_map(client, headers) if keys else {}
     rows = _filter_persona(rows, keys, uid_map)
     wide = _filter_persona(
-        _rows(await _get(client, headers, "/v1/admin/land-records/documents", page=1, pageSize=100)),
+        _rows(await _get(client, headers, "/v1/admin/land-records/documents", adminOnly="true", page=1, pageSize=100)),
         keys, uid_map,
     )
     verified = [r for r in wide if r.get("status") == "verified"]
@@ -994,55 +1174,4 @@ async def saved_following(
             "saved": {"rows": saved, "total": saved_payload.get("total", len(saved))},
             "following": {"rows": following, "total": following_payload.get("total", len(following))},
         },
-    }
-
-
-@router.get("/tree-plantation")
-async def tree_plantation(
-    request: Request,
-    personas: str = "",
-    species: str = "",
-    status: str = "",
-    geotagged: str = "",
-    page: int = 1,
-    pageSize: int = 50,
-):
-    client = get_http(request)
-    headers = pass_through_headers(request)
-    params: dict = {"page": page, "pageSize": min(pageSize, 100)}
-    if species:
-        params["species"] = species
-    if status:
-        params["status"] = status
-    if geotagged:
-        params["geotagged"] = geotagged
-    payload = await _get(client, headers, "/v1/admin/tree/plantations", **params)
-    rows = _rows(payload)
-    keys = _persona_keys(personas)
-    uid_map = await _user_persona_map(client, headers) if keys else {}
-    rows = _filter_persona(rows, keys, uid_map)
-    wide = _filter_persona(
-        _rows(await _get(client, headers, "/v1/admin/tree/plantations", page=1, pageSize=100)),
-        keys, uid_map,
-    )
-    for r in wide:
-        r["_survival"] = (r.get("survivalVerification") or {}).get("status", "pending")
-    total_trees = sum(int(r.get("treeCount") or 0) for r in wide)
-    verified = [r for r in wide if r["_survival"] == "verified"]
-    planted_30d = [r for r in wide if _in_last_days(r.get("plantingDate") or r.get("createdAt"), 30)]
-    verified_30d = [r for r in verified if _in_last_days((r.get("survivalVerification") or {}).get("at"), 30)]
-    geotagged_rows = [r for r in wide if r.get("latitude") is not None and r.get("longitude") is not None]
-    return {
-        "kpis": {
-            "treesRecorded": total_trees,
-            "survivalVerified": len(verified),
-            "verificationRate": round(len(verified) / len(wide) * 100) if wide else 0,
-            "planted30d": len(planted_30d),
-            "verified30d": len(verified_30d),
-            "geotaggedPct": round(len(geotagged_rows) / len(wide) * 100) if wide else 0,
-        },
-        "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
     }

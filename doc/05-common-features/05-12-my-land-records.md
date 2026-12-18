@@ -28,7 +28,7 @@ Document images (zoomable, side-by-side pages), extracted fields vs uploaded val
 ## Admin actions
 
 - **Mark verified / rejected** — verification decision + **mandatory remark** via `AuditModal`; rejection notifies the user.
-- Read-only otherwise.
+- Read-only otherwise — there is deliberately no admin "add" here: the tab lists only land records that were added from the admin side (records carrying the `uploadedByAdmin` marker, gated by `adminOnly=true` on `/v1/admin/land-records/documents`). User/DigiLocker uploads and listing attachments stay in the per-user KYC surfaces.
 
 ## Export
 
@@ -36,6 +36,7 @@ CSV/JSON of the filtered table (audited, sensitive export).
 
 ## Acceptance criteria
 
+- [x] The tab lists admin-added records only (`uploadedByAdmin` marker; user uploads and listing attachments excluded), KPIs counting the same set.
 - [ ] Verify/reject requires a remark and is audited with the verifier identity.
 - [ ] Document images load with masked-watermark overlay in list; clean view only in drawer.
 - [ ] Status changes reflect instantly in the user's app record view.

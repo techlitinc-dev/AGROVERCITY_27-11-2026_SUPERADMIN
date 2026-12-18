@@ -1,5 +1,18 @@
 import ModuleViewPage, { type ModuleViewConfig } from './ModuleViewPage';
-import { commonApi } from '../lib/api';
+import { commonApi, type VyapariViewData } from '../lib/api';
+import { aiAnalysisReportPdf } from '../lib/pdf';
+
+/** Human-readable filter notes for the PDF header ("Filters: …" line). */
+const aiFilterNotes = (filters: Record<string, string>, data: VyapariViewData): string[] => {
+  const notes: string[] = [];
+  if (filters.module) {
+    const opt = data.analysisTypes?.find((t) => t.value === filters.module);
+    notes.push(`Type: ${opt?.label ?? filters.module.replace(/_/g, ' ')}`);
+  }
+  if (filters.failed === 'true') notes.push('Status: failed only');
+  if (filters.failed === 'false') notes.push('Status: succeeded only');
+  return notes.length ? [`Filters: ${notes.join(' · ')}`] : [];
+};
 
 const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
   'ads-promotions': {
@@ -88,33 +101,30 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       },
     ],
   },
-  'agriculture-news-audio': {
-    title: 'Agriculture News & Audio',
-    description: 'Published news and audio (TTS) items with engagement. Unpublish items with a mandatory reason (audited).',
+  'agriculture-news': {
+    title: 'Agriculture News',
+    description: 'Published news items with engagement. Add news items from here (audited) or unpublish with a mandatory reason.',
     opsFeature: 'news',
+    addNewsForm: true,
     kpis: [
       { key: 'items30d', label: 'Items published (30d)' },
       { key: 'views', label: 'Views' },
-      { key: 'listens', label: 'Listens' },
       { key: 'likes', label: 'Likes' },
       { key: 'shares', label: 'Shares' },
     ],
     columns: [
       { key: 'title', label: 'Item', kind: 'text' },
-      { key: 'itemType', label: 'Type', kind: 'badge' },
       { key: 'category', label: 'Category', kind: 'badge' },
       { key: 'language', label: 'Language', kind: 'text' },
       { key: 'timestamp', label: 'Published', kind: 'date' },
       { key: 'source', label: 'Author/source', kind: 'text' },
       { key: 'views', label: 'Views', kind: 'num' },
-      { key: 'listens', label: 'Listens', kind: 'num' },
       { key: 'likes', label: 'Likes', kind: 'num' },
       { key: 'shares', label: 'Shares', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
     filters: [
       { param: 'personas', label: 'Personas', options: [] },
-      { param: 'type', label: 'Type', options: [{ value: 'news', label: 'News' }, { value: 'audio', label: 'Audio' }] },
       { param: 'category', label: 'Category', options: [{ value: 'mandi', label: 'Mandi' }, { value: 'schemes', label: 'Schemes' }, { value: 'weather', label: 'Weather' }] },
     ],
   },
@@ -169,10 +179,11 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
   },
   courses: {
     title: 'Courses',
-    description: 'Gurukul-wide courses, enrollments and completion. Suspend courses from the Gurukul persona view (04.06); this page is oversight with per-tab exports.',
+    description: 'Gurukul-wide courses, enrollments and completion. New instructor courses land in Pending approval — approve or reject them from the Courses tab (reason mandatory, audited). Only approved (published) courses are visible to app users.',
     opsFeature: 'gurukul_enrollments',
     kpis: [
       { key: 'coursesLive', label: 'Courses live' },
+      { key: 'pendingApproval', label: 'Pending approval' },
       { key: 'enrollments30d', label: 'Enrollments (30d)' },
       { key: 'completions30d', label: 'Completions (30d)' },
       { key: 'completionRate', label: 'Completion rate %' },
@@ -189,12 +200,13 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'personas', label: 'Personas', options: [] },
       { param: 'category', label: 'Category', options: [] },
-      { param: 'status', label: 'Status', options: [{ value: 'published', label: 'Published' }, { value: 'pending', label: 'Pending' }, { value: 'draft', label: 'Draft' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'published', label: 'Published' }, { value: 'pending', label: 'Pending approval' }, { value: 'draft', label: 'Draft' }, { value: 'rejected', label: 'Rejected' }] },
     ],
     tabs: [
       {
         key: 'courses',
         label: 'Courses',
+        opsFeature: 'gurukul_courses',
         columns: [
           { key: 'title', label: 'Course', kind: 'text' },
           { key: 'instructorId', label: 'Instructor', kind: 'text' },
@@ -221,8 +233,9 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'government-schemes': {
     title: 'Government Schemes',
-    description: 'Schemes listed in the app and user applications. Update application status with a mandatory remark — the user is notified (audited).',
+    description: 'Schemes listed in the app and user applications. Add a new scheme to the global catalog — it becomes visible to all personas (audited). Update application status with a mandatory remark — the user is notified (audited).',
     opsFeature: 'scheme_applications',
+    addSchemeForm: true,
     kpis: [
       { key: 'schemesListed', label: 'Schemes listed' },
       { key: 'applications30d', label: 'Applications (30d)' },
@@ -352,7 +365,7 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'my-land-records': {
     title: 'My Land Records',
-    description: 'Uploaded 7/12 land-record documents and their verification status. Verify or reject with a mandatory remark — rejection notifies the user (audited).',
+    description: 'Land-record (7/12) documents added from the admin side and their verification status. Verify or reject with a mandatory remark — rejection notifies the user (audited).',
     opsFeature: 'land_record_documents',
     kpis: [
       { key: 'uploaded', label: 'Documents uploaded' },
@@ -509,35 +522,6 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       },
     ],
   },
-  'tree-plantation': {
-    title: 'Tree Plantation',
-    description: 'The green-impact ledger — planted-tree records with photos and geotags. Mark survival verified/failed with a mandatory remark (audited).',
-    opsFeature: 'tree_plantations',
-    kpis: [
-      { key: 'treesRecorded', label: 'Trees recorded' },
-      { key: 'survivalVerified', label: 'Survival-verified' },
-      { key: 'verificationRate', label: 'Verification rate %' },
-      { key: 'planted30d', label: 'Planted (30d)' },
-      { key: 'verified30d', label: 'Verified (30d)' },
-      { key: 'geotaggedPct', label: 'Geotagged %' },
-    ],
-    columns: [
-      { key: 'id', label: 'Record', kind: 'text' },
-      { key: 'plantingDate', label: 'Planted', kind: 'date' },
-      { key: 'farmerName', label: 'User', kind: 'text' },
-      { key: 'userPersona', label: 'Persona', kind: 'badge' },
-      { key: 'treeSpecies', label: 'Species', kind: 'text' },
-      { key: 'treeCount', label: 'Trees', kind: 'num' },
-      { key: 'district', label: 'District', kind: 'text' },
-      { key: 'photoUrl', label: 'Photo', kind: 'text' },
-      { key: '_survival', label: 'Survival', kind: 'badge' },
-    ],
-    filters: [
-      { param: 'personas', label: 'Personas', options: [] },
-      { param: 'status', label: 'Survival', options: [{ value: 'pending', label: 'Pending' }, { value: 'verified', label: 'Verified' }, { value: 'failed', label: 'Failed' }] },
-      { param: 'geotagged', label: 'Geotag', options: [{ value: 'true', label: 'Geotagged only' }] },
-    ],
-  },
   'ai-crop-scanner': {
     title: 'AI Crop Scanner',
     description: 'Crop-health scans with accuracy flags — flag scans as inaccurate (feeds the QA dataset, audited) or review/correct.',
@@ -616,6 +600,19 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       { param: 'failed', label: 'Status', options: [{ value: 'false', label: 'Succeeded' }, { value: 'true', label: 'Failed' }] },
     ],
     dynamicFilterOptions: { module: 'analysisTypes' },
+    pdfReport: ({ data, filters, generatedBy }) => ({
+      name: 'ai_analysis_report',
+      doc: aiAnalysisReportPdf(
+        {
+          kpis: data.kpis ?? {},
+          byModule: data.byModule as { module: string; label: string; runs: number; runs30d: number; failures: number; avgLatencyMs: number | null; avgConfidence: number | null }[] | undefined,
+          rows: data.rows ?? [],
+          total: data.total ?? undefined,
+        },
+        { generatedBy, extra: aiFilterNotes(filters, data) },
+      ),
+    }),
+    userReport: true,
   },
 };
 

@@ -145,7 +145,7 @@ function NavDropdown({
 const COMMON_FEATURES: { to: string; label: string }[] = [
   { to: '/common/ads-promotions', label: 'Ads & Promotions' },
   { to: '/common/agri-market', label: 'Agri Market' },
-  { to: '/common/agriculture-news-audio', label: 'News & Audio' },
+  { to: '/common/agriculture-news', label: 'News' },
   { to: '/common/ai-analysis', label: 'AI Analysis' },
   { to: '/common/ai-crop-scanner', label: 'AI Crop Scanner' },
   { to: '/common/climate', label: 'Climate' },
@@ -158,7 +158,6 @@ const COMMON_FEATURES: { to: string; label: string }[] = [
   { to: '/common/profit-loss', label: 'Profit & Loss' },
   { to: '/common/ratings-reviews', label: 'Ratings & Reviews' },
   { to: '/common/saved-following', label: 'Saved & Following' },
-  { to: '/common/tree-plantation', label: 'Tree Plantation' },
 ];
 
 function SidebarBody({ activePersona, onSelectPersona, onClose }: Omit<SidebarProps, 'open'>) {

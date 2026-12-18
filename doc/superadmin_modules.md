@@ -2,7 +2,7 @@
 
 > **Purpose**: Module list and navigation blueprint for the Superadmin web application.
 > **Role model**: The superadmin works as a **Data Analyst** — every page is built for viewing, filtering, sorting, comparing, and exporting data. No page changes user-side business flows.
-> **Source of truth**: Finalized persona & feature structure as implemented in the production web app (`website/src/lib/navItems.ts` — persona-specific menus + 16 common Ecosystem features).
+> **Source of truth**: Finalized persona & feature structure as implemented in the production web app (`website/src/lib/navItems.ts` — persona-specific menus + 15 common Ecosystem features).
 > **Scope**: 9 selected personas (finalized 2026-11-27): Farmer, Farm Landlord, Transporter, Agri Vyapari, Equipment Owner, Milk Vendor, Women Hub, Agri Market Seller, Gurukul Instructor. The other implemented personas (Agri Exporter, Cold Storage Owner, Direct Buyer, Gaushala & Sanctuary, Nursery) are **out of superadmin scope**.
 > **Note**: `superadmin finalized features.xlsx` could not be used — the file on disk contains browser network data (not a spreadsheet). This document therefore mirrors the finalized structure live in the application. If a corrected Excel is shared, this document will be reconciled against it.
 
@@ -27,7 +27,7 @@
 | 1 | **Agrovercity** (logo) | Click → Dashboard |
 | 2 | **Dashboard** | Global KPI wall (Module 2) |
 | 3 | **Personas ▾** | Dropdown listing the 9 selected personas A–Z (see 2.2) |
-| 4 | **Common Features ▾** | Dropdown of the 16 shared features (Module 5) |
+| 4 | **Common Features ▾** | Dropdown of the 15 shared features (Module 5) |
 | 5 | **Users & KYC** | User directory + KYC queue (Module 3) |
 | 6 | **Reports & Exports** | Analyst report builder (Module 6) |
 | 7 | **Audit Log** | Immutable action trail (Module 7) |
@@ -61,10 +61,10 @@ Clicking a persona opens its **Persona Overview page** (KPIs + recent activity).
  │     (that persona's own menu items, A–Z)
  └── ── COMMON FEATURES ──
        AI Analysis · AI Crop Scanner · Agri Market · Courses ·
-       Agriculture News & Audio · Government Schemes · Climate ·
-       My Land Records (7/12) · My Diary · Tree Plantation ·
-       Ads & Promotions · Profit & Loss · Coins & Rewards ·
-       Ratings & Reviews · Saved & Following · Invite & Earn
+       Agriculture News · Government Schemes · Climate ·
+       My Land Records (7/12) · My Diary · Ads & Promotions ·
+       Profit & Loss · Coins & Rewards · Ratings & Reviews ·
+       Saved & Following · Invite & Earn
 ```
 
 Each dropdown entry opens the data-analyst view of that feature, pre-filtered to the selected persona.
@@ -79,7 +79,7 @@ Each dropdown entry opens the data-analyst view of that feature, pre-filtered to
 | 2 | Dashboard (Global KPIs) | 1 | §4.2 |
 | 3 | Users & KYC | 3 | §4.3 |
 | 4 | Persona Modules (9 personas) | 9 overviews + feature views | §4.4 |
-| 5 | Common Features (16 hubs) | 16 | §4.5 |
+| 5 | Common Features (15 hubs) | 15 | §4.5 |
 | 6 | Reports & Exports | 1 | §4.6 |
 | 7 | Audit Log | 1 | §4.7 |
 
@@ -127,7 +127,7 @@ Each persona module = **1 Persona Overview page** (KPIs, trends, recent records)
 #### 4.4.9 Women Hub
 - Persona-specific: Home Enterprise Income · Kitchen Garden Planner · My Business & Management (incl. customer profit/loss, remaining-payment and cash-payment ledgers)
 
-### 4.5 Module 5 — Common Features (16 shared hubs, sorted)
+### 4.5 Module 5 — Common Features (15 shared hubs, sorted)
 
 Each page shows the feature's data **across all personas**, with a persona filter (this is the same view the per-persona dropdown opens, pre-filtered).
 
@@ -148,7 +148,6 @@ Each page shows the feature's data **across all personas**, with a persona filte
 | 13 | Profit & Loss | Per-user P&L entries and summaries |
 | 14 | Ratings & Reviews | All reviews across personas, moderation flags |
 | 15 | Saved & Following | Saved items/follows per user (read-only) |
-| 16 | Tree Plantation | Planted-tree records, photos, survival verification |
 
 ### 4.6 Module 6 — Reports & Exports
 Report builder: pick module/persona/feature → date range → filters → preview table → export CSV/JSON. Pre-built reports: registrations by persona, KYC turnaround, orders summary, booking summary, coins liability, referral payouts.
@@ -167,7 +166,7 @@ Every admin action: timestamp, operator, module, target record, action, mandator
 | Users & KYC | 3 |
 | Persona overviews | 9 |
 | Persona-specific feature views | 49 |
-| Common feature views | 16 |
+| Common feature views | 15 |
 | Reports & Exports | 1 |
 | Audit Log | 1 |
 | **Total** | **82** |
@@ -179,6 +178,6 @@ Every admin action: timestamp, operator, module, target record, action, mandator
 ## 6. Suggested Build Order
 
 1. **Phase 1**: Admin Auth, Dashboard, Users & KYC, Audit Log, reusable data-table template.
-2. **Phase 2**: Common Features module (16 pages on the shared template) — instantly gives cross-persona analytics.
+2. **Phase 2**: Common Features module (15 pages on the shared template) — instantly gives cross-persona analytics.
 3. **Phase 3**: Persona modules in order of live data volume: Farmer, Agri Market Seller, Transporter, Equipment Owner, Agri Vyapari, then the rest A–Z.
 4. **Phase 4**: Reports & Exports builder.

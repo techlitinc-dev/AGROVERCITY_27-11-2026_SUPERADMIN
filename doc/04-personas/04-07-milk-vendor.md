@@ -15,7 +15,7 @@ KPIs: total vendors · active clients · daily volume (L, today) · monthly bill
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Bills & Payments · Clients · Customer Passbook · Delivery Analytics · Milk and Rates · Monthly Billing and Pay · Punch Sheet · Todays Schedule
-- **COMMON FEATURES**: 16 hubs pre-filtered to Milk Vendor.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Milk Vendor.
 
 ## Feature views
 

@@ -15,7 +15,7 @@ KPI wall for this persona: total sellers · shops live · products listed · ord
 
 **Persona dropdown menu** (two partitions, exactly as the user app):
 - **PERSONA-SPECIFIC FEATURES**: Enquiry Management · My Products · Offers & Discounts · Orders Received · Quotation Management · Shop Profile · Stock Management
-- **COMMON FEATURES**: the 16 hubs ([Module 05](../README.md#module-5--common-features-16-cross-persona-hubs)), each opening pre-filtered to Agri Market Seller.
+- **COMMON FEATURES**: the 15 hubs ([Module 05](../README.md#module-5--common-features-15-cross-persona-hubs)), each opening pre-filtered to Agri Market Seller.
 
 ## Feature views (each = shared template, pre-filtered to this persona)
 

@@ -33,10 +33,14 @@ None (pure oversight) — no mutating AI runs. Exports require a mandatory reaso
 
 ## Export
 
-CSV/JSON of the filtered table (audited).
+- **CSV** of the filtered table (audited) — via the header ⋮ menu.
+- **PDF report** (audited) — same ⋮ menu → "Export PDF". Client-side generated (jsPDF + jspdf-autotable) with: header (title, generated at/by, applied filters), summary KPI table, breakdown-by-analysis-type table (runs, runs 30d, failures, avg response, avg confidence), and the run-log detail table (capped at 300 rows).
+- **User report PDF** (audited) — "User report" button: pick a persona → pick a user (loaded from the persona's user list) → optional feature filter → preview summary → mandatory reason → PDF. Backed by `GET /api/common/ai-analysis/users/{userId}/decisions` (gateway → farmer-360 AI analytics over the user's `users/{id}/ai_decisions` log, enriched with the user brief, with per-feature summary stats). The PDF contains: user table (name, phone, persona(s), id), summary KPI table, breakdown-by-feature table, and the decision log (capped at 200 rows).
 
 ## Acceptance criteria
 
+- [x] PDF report of the platform run log with summary + per-type breakdown + detail tables.
+- [x] Per-user AI report export by persona → user, audited with mandatory reason.
 - [ ] Input/output pair is always shown together in the drawer (full auditability of AI advice).
 - [ ] Model/version tag visible on every run for reproducibility.
 - [ ] No mutation buttons exist on this page.

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { farmLandlordApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -38,8 +37,6 @@ export default function FarmLandlordOverviewPage() {
         <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} />
         <KpiStat label="Fulfilment rate" value={k ? `${fmtNum(k.fulfilmentRate)}%` : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="farmLandlord" basePath="/personas/farm-landlord" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

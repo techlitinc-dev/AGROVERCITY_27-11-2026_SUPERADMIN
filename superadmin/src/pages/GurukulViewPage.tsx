@@ -1,7 +1,7 @@
 import ModuleViewPage, { type ModuleViewConfig } from './ModuleViewPage';
 import { gurukulApi } from '../lib/api';
 
-const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
+export const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
   'academic-studio': {
     title: 'Academic Studio',
     description: 'Studio content published by instructors — videos and articles with engagement.',

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { jsPDF } from 'jspdf';
 import Modal from './Modal';
 import { api, ApiClientError } from '../lib/api';
 import { download, toCsv } from '../lib/exporters';
@@ -9,7 +10,25 @@ export interface ExportPayload {
   rows: Record<string, unknown>[];
 }
 
-function ReasonModal({ target, onClose }: { target: ExportPayload; onClose: () => void }) {
+/** A ready-to-save PDF document, named for the audit log and file download. */
+export interface PdfPayload {
+  name: string;
+  doc: jsPDF;
+}
+
+type Format = 'csv' | 'pdf';
+
+function ReasonModal({
+  target,
+  format,
+  getPdf,
+  onClose,
+}: {
+  target: ExportPayload;
+  format: Format;
+  getPdf?: () => PdfPayload | null | Promise<PdfPayload | null>;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +43,16 @@ function ReasonModal({ target, onClose }: { target: ExportPayload; onClose: () =
     setError(null);
     try {
       const stamp = new Date().toISOString().slice(0, 10);
-      download(`${target.name}-${stamp}.csv`, toCsv(target.rows), 'text/csv');
-      await api.logExport(target.name, 'csv', reason.trim());
+      if (format === 'pdf') {
+        if (!getPdf) throw new Error('PDF export is not available here.');
+        const pdf = await getPdf();
+        if (!pdf) throw new Error('Nothing to export — no data loaded.');
+        pdf.doc.save(`${pdf.name}-${stamp}.pdf`);
+        await api.logExport(pdf.name, 'pdf', reason.trim());
+      } else {
+        download(`${target.name}-${stamp}.csv`, toCsv(target.rows), 'text/csv');
+        await api.logExport(target.name, 'csv', reason.trim());
+      }
       onClose();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Export failed. Please try again.');
@@ -35,7 +62,7 @@ function ReasonModal({ target, onClose }: { target: ExportPayload; onClose: () =
   };
 
   return (
-    <Modal title={`Export ${target.name.replace(/_/g, ' ')} (CSV)`} onClose={() => !busy && onClose()}>
+    <Modal title={`Export ${target.name.replace(/_/g, ' ')} (${format.toUpperCase()})`} onClose={() => !busy && onClose()}>
       <p className="mb-4 text-sm text-slate-600">
         Downloads the current data set (not a screenshot). The export is recorded in the audit log.
       </p>
@@ -63,7 +90,7 @@ function ReasonModal({ target, onClose }: { target: ExportPayload; onClose: () =
             Cancel
           </button>
           <button type="submit" className="btn-primary !px-4 !py-2" disabled={busy}>
-            {busy ? 'Exporting…' : 'Export CSV'}
+            {busy ? 'Exporting…' : `Export ${format.toUpperCase()}`}
           </button>
         </div>
       </form>
@@ -71,16 +98,24 @@ function ReasonModal({ target, onClose }: { target: ExportPayload; onClose: () =
   );
 }
 
-/** Widget/page header "⋮" menu → audited CSV export. */
-export default function ExportMenu({ getPayload, disabled }: { getPayload: () => ExportPayload | Promise<ExportPayload>; disabled?: boolean }) {
+/** Widget/page header "⋮" menu → audited CSV/PDF export. */
+export default function ExportMenu({
+  getPayload,
+  getPdf,
+  disabled,
+}: {
+  getPayload: () => ExportPayload | Promise<ExportPayload>;
+  getPdf?: () => PdfPayload | null | Promise<PdfPayload | null>;
+  disabled?: boolean;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [target, setTarget] = useState<ExportPayload | null>(null);
+  const [target, setTarget] = useState<{ payload: ExportPayload; format: Format } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const openReason = async () => {
+  const openReason = async (format: Format) => {
     setBusy(true);
     try {
-      setTarget(await getPayload());
+      setTarget({ payload: await getPayload(), format });
     } finally {
       setBusy(false);
     }
@@ -105,17 +140,37 @@ export default function ExportMenu({ getPayload, disabled }: { getPayload: () =>
               type="button"
               onClick={() => {
                 setMenuOpen(false);
-                void openReason();
+                void openReason('csv');
               }}
               disabled={busy}
               className="block w-full px-3 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               {busy ? 'Preparing…' : 'Export CSV'}
             </button>
+            {getPdf && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void openReason('pdf');
+                }}
+                disabled={busy}
+                className="block w-full px-3 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {busy ? 'Preparing…' : 'Export PDF'}
+              </button>
+            )}
           </div>
         </>
       )}
-      {target && <ReasonModal target={target} onClose={() => setTarget(null)} />}
+      {target && (
+        <ReasonModal
+          target={target.payload}
+          format={target.format}
+          getPdf={getPdf}
+          onClose={() => setTarget(null)}
+        />
+      )}
     </div>
   );
 }

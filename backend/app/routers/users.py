@@ -250,18 +250,37 @@ async def user_activities(user_id: str, request: Request):
             "summary": " · ".join(bits),
             "payload": c,
         })
-        updated = c.get("updatedAt")
-        if updated and updated != created:
-            stage = c.get("stage") or c.get("status") or ""
+        is_deleted = bool(c.get("isDeleted") or c.get("deletedAt") or str(c.get("status") or "").lower() == "deleted")
+        if is_deleted:
+            by_role = str(c.get("deletedByRole") or "")
+            by_label = "farmer" if by_role == "farmer" else ("admin" if by_role == "admin" else "user")
+            reason = str(c.get("deleteReason") or "").strip()
+            summary = (
+                f"Deleted crop {crop}" + (f" ({season})" if season else "")
+                + f" by {by_label}" + (f" · reason: {reason}" if reason else "")
+            )
             events.append({
-                "id": f"crop-upd-{cid}-{updated}",
-                "timestamp": updated,
-                "eventType": "CROP_UPDATED",
+                "id": f"crop-del-{cid}",
+                "timestamp": c.get("deletedAt") or c.get("updatedAt") or "",
+                "eventType": "CROP_DELETED",
                 "category": "crops",
                 "resource": "crop_cycles",
-                "summary": f"Updated crop {crop}" + (f" · stage: {stage}" if stage else ""),
+                "summary": summary,
                 "payload": c,
             })
+        else:
+            updated = c.get("updatedAt")
+            if updated and updated != created:
+                stage = c.get("stage") or c.get("status") or ""
+                events.append({
+                    "id": f"crop-upd-{cid}-{updated}",
+                    "timestamp": updated,
+                    "eventType": "CROP_UPDATED",
+                    "category": "crops",
+                    "resource": "crop_cycles",
+                    "summary": f"Updated crop {crop}" + (f" · stage: {stage}" if stage else ""),
+                    "payload": c,
+                })
 
     for lot in _list_from(lots_raw, "data", "items"):
         if not _belongs(lot, user_id, "farmerId", "userId", "ownerId"):

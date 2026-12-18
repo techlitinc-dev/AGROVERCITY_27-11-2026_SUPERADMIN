@@ -54,7 +54,7 @@ Reusable v1 components to port: `KpiCard`, `EntityDrawer`, `AuditModal`, `Sideba
 
 - **In scope personas (9)**: Agri Market Seller, Agri Vyapari, Equipment Owner, Farm Landlord, Farmer, Gurukul Instructor, Milk Vendor (Doodhwala), Transporter, Women Hub.
 - **Out of scope** (implemented in app, no superadmin screens): Agri Exporter, Cold Storage Owner, Direct Buyer, Gaushala & Sanctuary, Nursery.
-- **Transporter exceptions**: My Diary, Ads & Promotions, Ratings & Reviews are hidden for Transporter in the app — the superadmin persona menu for Transporter must mirror that (13 common features, not 16).
+- **Transporter exceptions**: My Diary, Ads & Promotions, Ratings & Reviews are hidden for Transporter in the app — the superadmin persona menu for Transporter must mirror that (12 common features, not 15).
 
 ## 6. File map
 
@@ -80,8 +80,8 @@ Reusable v1 components to port: `KpiCard`, `EntityDrawer`, `AuditModal`, `Sideba
 | [04-personas/04-08-transporter.md](04-personas/04-08-transporter.md) | Transporter | 7 (+3 hidden common) |
 | [04-personas/04-09-women-hub.md](04-personas/04-09-women-hub.md) | Women Hub | 3 |
 
-### Module 5 — Common features (16 cross-persona hubs)
-[05-common-features/05-01-ads-and-promotions.md](05-common-features/05-01-ads-and-promotions.md) · [05-02-agri-market.md](05-common-features/05-02-agri-market.md) · [05-03-agriculture-news-and-audio.md](05-common-features/05-03-agriculture-news-and-audio.md) · [05-04-ai-analysis.md](05-common-features/05-04-ai-analysis.md) · [05-05-ai-crop-scanner.md](05-common-features/05-05-ai-crop-scanner.md) · [05-06-climate.md](05-common-features/05-06-climate.md) · [05-07-coins-and-rewards.md](05-common-features/05-07-coins-and-rewards.md) · [05-08-courses.md](05-common-features/05-08-courses.md) · [05-09-government-schemes.md](05-common-features/05-09-government-schemes.md) · [05-10-invite-and-earn.md](05-common-features/05-10-invite-and-earn.md) · [05-11-my-diary.md](05-common-features/05-11-my-diary.md) · [05-12-my-land-records.md](05-common-features/05-12-my-land-records.md) · [05-13-profit-and-loss.md](05-common-features/05-13-profit-and-loss.md) · [05-14-ratings-and-reviews.md](05-common-features/05-14-ratings-and-reviews.md) · [05-15-saved-and-following.md](05-common-features/05-15-saved-and-following.md) · [05-16-tree-plantation.md](05-common-features/05-16-tree-plantation.md)
+### Module 5 — Common features (15 cross-persona hubs)
+[05-common-features/05-01-ads-and-promotions.md](05-common-features/05-01-ads-and-promotions.md) · [05-02-agri-market.md](05-common-features/05-02-agri-market.md) · [05-03-agriculture-news.md](05-common-features/05-03-agriculture-news.md) · [05-04-ai-analysis.md](05-common-features/05-04-ai-analysis.md) · [05-05-ai-crop-scanner.md](05-common-features/05-05-ai-crop-scanner.md) · [05-06-climate.md](05-common-features/05-06-climate.md) · [05-07-coins-and-rewards.md](05-common-features/05-07-coins-and-rewards.md) · [05-08-courses.md](05-common-features/05-08-courses.md) · [05-09-government-schemes.md](05-common-features/05-09-government-schemes.md) · [05-10-invite-and-earn.md](05-common-features/05-10-invite-and-earn.md) · [05-11-my-diary.md](05-common-features/05-11-my-diary.md) · [05-12-my-land-records.md](05-common-features/05-12-my-land-records.md) · [05-13-profit-and-loss.md](05-common-features/05-13-profit-and-loss.md) · [05-14-ratings-and-reviews.md](05-common-features/05-14-ratings-and-reviews.md) · [05-15-saved-and-following.md](05-common-features/05-15-saved-and-following.md)
 
 ## 7. Page count reconciliation
 
@@ -90,6 +90,6 @@ Reusable v1 components to port: `KpiCard`, `EntityDrawer`, `AuditModal`, `Sideba
 ## 8. Suggested build order (from `superadmin_modules.md` §6)
 
 1. **Phase 1**: 01 Admin Auth, 02 Dashboard, 03 Users & KYC, 07 Audit Log, reusable data-table template (README §3).
-2. **Phase 2**: Module 5 common features (16 pages on the shared template).
+2. **Phase 2**: Module 5 common features (15 pages on the shared template).
 3. **Phase 3**: Module 4 personas by live data volume: Farmer → Agri Market Seller → Transporter → Equipment Owner → Agri Vyapari → rest A–Z.
 4. **Phase 4**: 06 Reports & Exports builder.

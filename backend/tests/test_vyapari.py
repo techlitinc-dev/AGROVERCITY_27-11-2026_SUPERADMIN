@@ -28,6 +28,49 @@ def test_find_produce_view_kpis(client):
     assert len(body["rows"]) == 3
 
 
+def test_find_produce_detail_enrichment_and_filters(client, monkeypatch):
+    import httpx
+    import tests.conftest as conftest
+    from app.main import create_app
+    from fastapi.testclient import TestClient
+
+    original = conftest.mock_handler
+
+    def with_cotton_lot(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/admin/lots":
+            return httpx.Response(200, json={"data": [
+                {"id": "lot-c1", "crop": "Cotton", "farmerId": "u-1", "variety": "Shankar", "grade": "A", "quantityQuintals": 20, "expectedRate": 1800, "location": "Nashik, MH", "photos": ["https://example.com/c.jpg"], "status": "open"},
+                {"id": "lot-c2", "crop": "Cotton", "farmerId": "u-broker", "quantityQuintals": 50, "expectedRate": 1700, "location": "GJ", "status": "open"},
+            ], "total": 2})
+        return original(request)
+
+    app = create_app()
+    mock = httpx.AsyncClient(transport=httpx.MockTransport(with_cotton_lot), base_url="http://upstream")
+    with TestClient(app) as c:
+        app.state.http = mock
+        r = c.get("/api/personas/agri-vyapari/find-produce", headers=AUTH)
+        assert r.status_code == 200
+        body = r.json()
+        s1 = next(row for row in body["rows"] if row["id"] == "s-1")
+        assert s1["_user"]["id"] == "u-broker"
+        assert s1["cropLabel"] == "Cotton"
+        assert s1["qtyLabel"] == "10 q"
+        assert s1["priceRangeLabel"] == "Any price"
+        # Own lot (lot-c2) excluded; lot-c1 matches crop + state + qty
+        assert s1["currentMatchCount"] == 1
+        assert s1["matchedLots"][0]["id"] == "lot-c1"
+        assert s1["matchedLots"][0]["variety"] == "Shankar"
+
+        s2 = next(row for row in body["rows"] if row["id"] == "s-2")
+        assert s2["cropLabel"] == "Maize"
+
+        assert c.get("/api/personas/agri-vyapari/find-produce?crop=Cotton", headers=AUTH).json()["total"] == 2
+        assert c.get("/api/personas/agri-vyapari/find-produce?state=GJ", headers=AUTH).json()["total"] == 1
+        assert c.get("/api/personas/agri-vyapari/find-produce?date_from=2026-11-29&date_to=2026-11-30", headers=AUTH).json()["total"] == 1
+        assert c.get("/api/personas/agri-vyapari/find-produce?zeroResult=true", headers=AUTH).json()["total"] == 1
+        assert {o["value"] for o in body["stateOptions"]} == {"MH", "GJ"}
+
+
 def test_requirements_view_status_buckets(client):
     r = client.get("/api/personas/agri-vyapari/requirements", headers=AUTH)
     assert r.status_code == 200

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { api, ApiClientError, type AmsOverview } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -44,9 +43,8 @@ export default function AmsOverviewPage() {
         <KpiStat label="Return rate" value={k?.returnRate != null ? `${k.returnRate}%` : '—'} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* monthly GMV mini chart */}
-        <section className="card p-5">
+      {/* monthly GMV mini chart */}
+      <section className="card p-5">
           <h2 className="mb-3 text-sm font-bold text-slate-900">GMV trend (12 months)</h2>
           {k?.monthlyGmv?.length ? (
             <div className="flex h-32 items-end gap-1">
@@ -64,10 +62,7 @@ export default function AmsOverviewPage() {
           ) : (
             <p className="text-xs text-slate-400">No GMV data yet.</p>
           )}
-        </section>
-
-        <PersonaFeatureGrid personaKey="agriMarketSeller" basePath="/personas/agri-market-seller" />
-      </div>
+      </section>
 
       {/* recent records strips */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

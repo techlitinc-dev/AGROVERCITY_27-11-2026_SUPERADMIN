@@ -15,7 +15,7 @@ KPIs: total instructors · active courses · total enrollments · completions (3
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Academic Studio · Batches & Questions · Course Builder
-- **COMMON FEATURES**: 16 hubs pre-filtered to Gurukul Instructor.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Gurukul Instructor.
 
 ## Feature views
 

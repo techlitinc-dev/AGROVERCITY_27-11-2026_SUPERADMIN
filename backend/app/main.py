@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from app.config import SPA_DIST, UPSTREAM_BASE_URL, UPSTREAM_TIMEOUT_SECONDS
 from app.routers import audit as audit_router
 from app.routers import auth as auth_router
+from app.routers import chat_logs as chat_logs_router
 from app.routers import common as common_router
 from app.routers import dashboard as dashboard_router
 from app.routers import equipment_owner as equipment_owner_router
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(market_router.router)
     app.include_router(operations_router.router)
     app.include_router(common_router.router)
+    app.include_router(chat_logs_router.router)
     app.include_router(vyapari_router.router)
     app.include_router(equipment_owner_router.router)
     app.include_router(farm_landlord_router.router)

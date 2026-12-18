@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
-import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
+import ExportMenu, { type ExportPayload, type PdfPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { ApiClientError, type OpsFeature, type VyapariViewData } from '../lib/api';
 import { OpsActionModal, rowId, useOpsCatalog } from './OpsFeaturePage';
 import { PERSONAS, personaKeyFromRoute } from '../lib/personas';
-import { fmtNum } from '../lib/exporters';
-
-type Row = Record<string, unknown>;
+import { useAuth } from '../context/AuthContext';
 
 export interface ModuleViewColumn {
   key: string;
@@ -21,15 +19,31 @@ export interface ModuleViewConfig {
   title: string;
   description: string;
   opsFeature?: string; // mutations (audited) via the operations engine
+  /** Show an "Add scheme" button + audited create form (government schemes). */
+  addSchemeForm?: boolean;
+  /** Show an "Add news" button + audited publish form (agriculture news). */
+  addNewsForm?: boolean;
   kpis: { key: string; label: string }[];
+  /** Optional custom KPI formatter (e.g. 7d mover with % change). */
+  kpiFormat?: (kpis: KpiMap, key: string) => string | number;
   columns: ModuleViewColumn[];
-  filters: { param: string; label: string; options: { value: string; label: string }[] }[];
+  filters: FilterDef[];
   /** Map a filter param to a response field holding dynamic {value,label} options (e.g. analysisTypes). */
-  dynamicFilterOptions?: Record<string, 'analysisTypes'>;
+  dynamicFilterOptions?: Record<string, string>;
   /** Optional second table fed from `tabsData` in the response (e.g. Batches & Questions). */
-  tabs?: { key: string; label: string; columns: ModuleViewColumn[] }[];
+  tabs?: { key: string; label: string; columns: ModuleViewColumn[]; actions?: boolean; opsFeature?: string }[];
   /** Auto-refresh interval (ms) — used by live views like Today's Schedule. */
   liveMs?: number;
+  /** Minimum table width in px for wide detail tables. */
+  minWidth?: number;
+  /** Optional PDF report builder — adds "Export PDF" to the export menu (audited). */
+  pdfReport?: (ctx: {
+    data: VyapariViewData;
+    filters: Record<string, string>;
+    generatedBy: string;
+  }) => PdfPayload | null;
+  /** Show a "User report" button opening the per-user AI report export (05.04). */
+  userReport?: boolean;
 }
 
 interface ModuleViewPageProps {
@@ -39,113 +53,22 @@ interface ModuleViewPageProps {
   fetcher: (view: string, params: Record<string, string | number | undefined>) => Promise<VyapariViewData>;
 }
 
-const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
+import SchemeFormModal from '../components/SchemeFormModal';
+import NewsFormModal from '../components/NewsFormModal';
+import AiUserReportModal from '../components/AiUserReportModal';
+import { cell, compareValues, formatKpi, isBreakdown, matchesFilterInputs, rowMatchesSearch, rowSortValue, s, type FilterDef, type Row } from '../lib/tableCells';
+import { fmtNum } from '../lib/exporters';
 
-const fmtDate = (v: unknown) => {
-  if (!v) return '—';
-  const d = new Date(String(v));
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-IN');
-};
-
-const money = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `₹${fmtNum(Math.round(Number(v)))}`);
-
-const badge = (text: string) => {
-  const t = text.toLowerCase();
-  const tone = ['open', 'active', 'approved', 'accepted', 'completed', 'delivered', 'leased', 'verified', 'live', 'growing', 'true', 'matched'].includes(t)
-    ? 'bg-emerald-100 text-emerald-800'
-    : ['pending', 'paused', 'requested', 'contacted', 'draft', 'suspended'].includes(t)
-      ? 'bg-harvest-100 text-harvest-800'
-      : ['rejected', 'declined', 'cancelled', 'expired', 'false', 'harvested'].includes(t)
-        ? 'bg-red-100 text-red-700'
-        : 'bg-slate-100 text-slate-500';
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${tone}`}>{text || '—'}</span>;
-};
-
-function cell(row: Row, key: string, kind: string) {
-  const v = row[key];
-  if (kind === 'date') return <span className="text-slate-500">{fmtDate(v)}</span>;
-  if (kind === 'money') return money(v);
-  if (kind === 'paise') return v === null || v === undefined || v === '' ? '—' : `₹${fmtNum(Math.round(Number(v) / 100))}`;
-  if (kind === 'num') return <span className="text-right">{v === null || v === undefined ? '—' : fmtNum(Number(v))}</span>;
-  if (kind === 'pct') return <span>{v === null || v === undefined ? '—' : `${Math.round(Number(v) * 100)}%`}</span>;
-  if (kind === 'pctbar') {
-    const pct = Math.max(0, Math.min(100, Number(v ?? 0)));
-    return (
-      <div className="flex items-center gap-2">
-        <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-        </div>
-        <span className="text-xs text-slate-500">{pct}%</span>
-      </div>
-    );
-  }
-  if (kind === 'badge') return badge(s(v));
-  if (kind === 'diag') {
-    const d = v as Record<string, unknown> | null;
-    const label = d && typeof d === 'object' ? s(d.label ?? d.disease ?? d.issue) : s(v);
-    return <span className="font-semibold text-slate-800">{label || '—'}</span>;
-  }
-  if (kind === 'route') return <span>{s(row.pickup)} → {s(row.drop)}</span>;
-  if (kind === 'photos') {
-    const n = Array.isArray(v) ? v.length : v ? 1 : 0;
-    return n ? (
-      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
-        {n} photo{n === 1 ? '' : 's'}
-      </span>
-    ) : (
-      <span className="text-xs text-slate-400">—</span>
-    );
-  }
-  if (kind === 'farmer') {
-    const u = (row._user ?? {}) as Record<string, unknown>;
-    const label = s(u.name) || s(row.farmerName) || s(row.userId) || s(row.farmerId);
-    const sub = [s(u.persona), s(u.phone) || s(row.farmerPhone)].filter(Boolean).join(' · ');
-    return (
-      <div>
-        <p className="font-semibold text-slate-900">{label || '—'}</p>
-        {sub && <p className="text-[11px] text-slate-400">{sub}</p>}
-      </div>
-    );
-  }
-  const text = s(v);
-  if (text.length > 40) return <span title={text}>{text.slice(0, 40)}…</span>;
-  return text || '—';
-}
-
-const isBreakdown = (v: unknown): boolean =>
-  (typeof v === 'object' && v !== null) || Array.isArray(v);
-
-function formatKpi(raw: unknown): string {
-  if (raw === null || raw === undefined || raw === '') return '—';
-  if (typeof raw === 'number') return fmtNum(raw);
-  if (Array.isArray(raw)) return raw.length ? raw.map(formatKpi).join(' · ') : '—';
-  if (typeof raw === 'object') {
-    const entries = Object.entries(raw as Record<string, unknown>);
-    if (!entries.length) return '—';
-    return entries.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${formatKpi(v)}`).join(' · ');
-  }
-  return String(raw);
-}
-
-function compareValues(a: unknown, b: unknown): number {
-  const an = typeof a === 'number' ? a : (typeof a === 'string' && a.trim() !== '' && !Number.isNaN(Number(a)) ? Number(a) : null);
-  const bn = typeof b === 'number' ? b : (typeof b === 'string' && b.trim() !== '' && !Number.isNaN(Number(b)) ? Number(b) : null);
-  if (an !== null && bn !== null) return an - bn;
-  if (an !== null) return 1;
-  if (bn !== null) return -1;
-  const as = s(a);
-  const bs = s(b);
-  const ad = /^\d{4}-\d{2}-\d{2}/.test(as) ? Date.parse(as) : NaN;
-  const bd = /^\d{4}-\d{2}-\d{2}/.test(bs) ? Date.parse(bs) : NaN;
-  if (!Number.isNaN(ad) && !Number.isNaN(bd)) return ad - bd;
-  return as.localeCompare(bs);
-}
+type KpiMap = Record<string, unknown>;
 
 export default function ModuleViewPage({ personaLabel, basePath, views, fetcher }: ModuleViewPageProps) {
   const { view = '' } = useParams();
   const config = views[view];
   const personaKey = personaKeyFromRoute(basePath.split('/').pop() ?? '');
   const { features } = useOpsCatalog();
+  const { user } = useAuth();
+  const generatedBy = user?.name || user?.phone || 'Super admin';
   const opsFeature: OpsFeature | undefined = useMemo(
     () => features?.find((f) => f.key === config?.opsFeature),
     [features, config],
@@ -159,19 +82,25 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const [, setSearchParams] = useSearchParams();
   const [data, setData] = useState<VyapariViewData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<{ actionKey: string; target: Row | null } | null>(null);
+  const [schemeFormOpen, setSchemeFormOpen] = useState(false);
+  const [newsFormOpen, setNewsFormOpen] = useState(false);
+  const [userReportOpen, setUserReportOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('');
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!config) return;
-    setLoading(true);
+    if (silent) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
       const personaCsv = personaSel.size === PERSONAS.length ? '' : [...personaSel].join(',');
@@ -180,6 +109,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
       setError(err instanceof ApiClientError ? err.message : 'Could not load data.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [config, view, filters, fetcher, personaSel]);
 
@@ -189,6 +119,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     setSortKey('');
     setPage(1);
     setActiveTab(config?.tabs?.[0]?.key ?? '');
+    setDetailRow(null);
     // Honour deep links: ?personas=a,b pre-selects those personas.
     const qp = new URLSearchParams(window.location.search).get('personas');
     setPersonaSel(qp ? new Set(qp.split(',').filter(Boolean)) : new Set(PERSONAS.map((p) => p.key)));
@@ -197,7 +128,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   useEffect(() => {
     void load();
     if (!config?.liveMs) return;
-    const timer = setInterval(() => void load(), config.liveMs);
+    const timer = setInterval(() => void load(true), config.liveMs);
     return () => clearInterval(timer);
   }, [load, config]);
 
@@ -247,26 +178,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const rawRows = tab ? (tabData?.rows ?? []) : (data?.rows ?? []);
 
   const needle = search.trim().toLowerCase();
-  const filteredRows = needle
-    ? rawRows.filter((r) =>
-        Object.entries(r).some(([k, v]) => {
-          if (k === '_user' && v && typeof v === 'object') {
-            const u = v as Record<string, unknown>;
-            return [u.name, u.phone, u.persona].some((x) => s(x).toLowerCase().includes(needle));
-          }
-          if (v && typeof v === 'object') return false;
-          return s(v).toLowerCase().includes(needle);
-        }),
-      )
-    : rawRows;
-
-  const sortValue = (r: Row, key: string): unknown => {
-    if (key === '_user') return (r._user as Record<string, unknown> | undefined)?.name ?? r.userId ?? r.farmerId;
-    return r[key];
-  };
+  const inputFiltered = Object.keys(filters).length ? rawRows.filter((r) => matchesFilterInputs(r, filters)) : rawRows;
+  const filteredRows = needle ? inputFiltered.filter((r) => rowMatchesSearch(r, needle)) : inputFiltered;
 
   const sortedRows = sortKey
-    ? [...filteredRows].sort((a, b) => compareValues(sortValue(a, sortKey), sortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
+    ? [...filteredRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
     : filteredRows;
 
   const totalFiltered = sortedRows.length;
@@ -282,41 +198,62 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     }
   };
 
+  const activeOpsFeature = (tab?.opsFeature ? features?.find((f) => f.key === tab.opsFeature) : undefined) ?? opsFeature;
+  const showRowActions = Boolean(activeOpsFeature?.actions.some((a) => !a.creates) && (!tab || tab.actions === true || Boolean(tab.opsFeature)));
+  const activeFields = tab?.columns ?? config.columns;
   const columns: Column<Row>[] = [
-    ...(tab?.columns ?? config.columns).map((c) => ({ key: c.key, label: c.label, sortable: true, render: (r: Row) => cell(r, c.key, c.kind) })),
-    ...(!tab && opsFeature?.actions.some((a) => !a.creates)
+    ...activeFields.map((c) => ({ key: c.key, label: c.label, sortable: true, render: (r: Row) => cell(r, c.key, c.kind) })),
+    ...(showRowActions && activeOpsFeature
       ? [{
           key: '__actions',
           label: 'Actions',
-          render: (r: Row) => (
-            <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
-              {opsFeature.actions
-                .filter((a) => !a.creates)
-                .map((a) => (
-                  <button
-                    key={a.key}
-                    type="button"
-                    onClick={() => setPending({ actionKey: a.key, target: r })}
-                    className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                      a.tone === 'danger' ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    }`}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-            </div>
-          ),
+          render: (r: Row) => {
+            if (r.isDeleted === true || r.editable === false || s(r.status).toLowerCase() === 'deleted') {
+              return <span className="text-[11px] text-slate-400" title={r.editable === false ? 'Edit from the Vehicles tab' : undefined}>—</span>;
+            }
+            return (
+              <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                {activeOpsFeature.actions
+                  .filter((a) => !a.creates)
+                  .map((a) => (
+                    <button
+                      key={a.key}
+                      type="button"
+                      onClick={() => setPending({ actionKey: a.key, target: r })}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                        a.tone === 'danger' ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+              </div>
+            );
+          },
         } as Column<Row>]
       : []),
+    {
+      key: '__details',
+      label: 'Details',
+      render: (r: Row) => (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setDetailRow(r); }}
+          className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-emerald-100 hover:text-emerald-800"
+        >
+          View
+        </button>
+      ),
+    },
   ];
 
-  const createActions = opsFeature?.actions.filter((a) => a.creates) ?? [];
+  const createActions = activeOpsFeature?.actions.filter((a) => a.creates) ?? [];
   const exportRows = (): ExportPayload => ({
     name: `${basePath.replace(/\//g, '_')}_${view}`,
     rows: sortedRows.map((r) => Object.fromEntries((tab?.columns ?? config.columns).map((c) => [c.key, s(r[c.key])]))),
   });
 
-  const pendingAction = pending ? opsFeature?.actions.find((a) => a.key === pending.actionKey) : undefined;
+  const pendingAction = pending ? activeOpsFeature?.actions.find((a) => a.key === pending.actionKey) : undefined;
 
   return (
     <div className="animate-fade-in space-y-4">
@@ -327,13 +264,38 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
           </p>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{config.title}</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {config.liveMs ? (
+            <span className="text-xs text-slate-400">Auto-refresh {Math.round(config.liveMs / 1000)}s</span>
+          ) : null}
           {createActions.map((a) => (
             <button key={a.key} type="button" onClick={() => setPending({ actionKey: a.key, target: null })} className="btn-primary">
               {a.label}
             </button>
           ))}
-          <ExportMenu getPayload={exportRows} disabled={loading} />
+          {config.addSchemeForm && (
+            <button type="button" onClick={() => setSchemeFormOpen(true)} className="btn-primary">
+              Add scheme
+            </button>
+          )}
+          {config.addNewsForm && (
+            <button type="button" onClick={() => setNewsFormOpen(true)} className="btn-primary">
+              Add news
+            </button>
+          )}
+          {config.userReport && (
+            <button type="button" onClick={() => setUserReportOpen(true)} className="btn-ghost !py-2 text-xs">
+              User report
+            </button>
+          )}
+          <button type="button" onClick={() => void load(true)} disabled={loading || refreshing} className="btn-ghost !py-2 text-xs">
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+          <ExportMenu
+            getPayload={exportRows}
+            getPdf={config.pdfReport && data ? () => config.pdfReport!({ data, filters, generatedBy }) : undefined}
+            disabled={loading}
+          />
         </div>
       </div>
 
@@ -342,10 +304,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {config.kpis.map((kpi) => {
           const raw = data?.kpis[kpi.key];
-          const breakdown = isBreakdown(raw);
+          const breakdown = !config.kpiFormat && isBreakdown(raw);
+          const value = config.kpiFormat && data ? config.kpiFormat(data.kpis, kpi.key) : formatKpi(raw);
           return (
             <div key={kpi.key} className={breakdown ? 'col-span-2' : ''}>
-              <KpiStat label={kpi.label} value={formatKpi(raw)} compact={breakdown} />
+              <KpiStat label={kpi.label} value={value} compact={breakdown} />
             </div>
           );
         })}
@@ -409,12 +372,29 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
           const dynamic = dynKey ? data?.[dynKey] ?? [] : [];
           const options = dynamic.length ? dynamic : f.options;
           const current = filters[f.param] ?? '';
+          const onChange = (value: string) => { setFilters((prev) => ({ ...prev, [f.param]: value })); setPage(1); };
+          if (f.type === 'date' || f.type === 'month' || f.type === 'text') {
+            return (
+              <label key={f.param} className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                {f.label}
+                <input
+                  type={f.type}
+                  value={current}
+                  placeholder={f.placeholder ?? f.label}
+                  onChange={(e) => onChange(e.target.value)}
+                  className="input-field !w-40 !py-1.5 text-xs"
+                  aria-label={`${f.label} filter`}
+                />
+              </label>
+            );
+          }
           return (
             <select
               key={f.param}
               value={current}
-              onChange={(e) => { setFilters((prev) => ({ ...prev, [f.param]: e.target.value })); setPage(1); }}
+              onChange={(e) => onChange(e.target.value)}
               className="input-field !w-48"
+              aria-label={`${f.label} filter`}
             >
               <option value="">{f.label}: all</option>
               {options.map((o) => (
@@ -472,6 +452,8 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
           sortKey={sortKey}
           sortOrder={sortOrder}
           onSort={onSort}
+          onRowClick={(r) => setDetailRow(r)}
+          minWidth={config.minWidth}
         />
         {totalPages > 1 && (
           <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
@@ -486,9 +468,16 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
         )}
       </div>
 
-      {pending && pendingAction && opsFeature && (
+      <RecordDetailsDrawer
+        row={detailRow}
+        fields={activeFields}
+        subtitle={config.title}
+        onClose={() => setDetailRow(null)}
+      />
+
+      {pending && pendingAction && activeOpsFeature && (
         <OpsActionModal
-          feature={opsFeature}
+          feature={activeOpsFeature}
           action={pendingAction}
           target={pending.target}
           onClose={() => setPending(null)}
@@ -497,6 +486,32 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             void load();
           }}
         />
+      )}
+
+      {schemeFormOpen && (
+        <SchemeFormModal
+          onClose={() => setSchemeFormOpen(false)}
+          onDone={(schemeName) => {
+            setSchemeFormOpen(false);
+            setNotice(`Scheme “${schemeName}” added — visible to all personas in the app.`);
+            void load();
+          }}
+        />
+      )}
+
+      {newsFormOpen && (
+        <NewsFormModal
+          onClose={() => setNewsFormOpen(false)}
+          onDone={(newsTitle) => {
+            setNewsFormOpen(false);
+            setNotice(`News “${newsTitle}” published — visible in the News hub of every persona.`);
+            void load();
+          }}
+        />
+      )}
+
+      {userReportOpen && (
+        <AiUserReportModal generatedBy={generatedBy} onClose={() => setUserReportOpen(false)} />
       )}
     </div>
   );

@@ -3,9 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import KpiStat from '../components/KpiStat';
 import Modal from '../components/Modal';
+import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { ApiClientError, womenHubApi } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
+import { compareValues, rowSortValue, type FilterDef } from '../lib/tableCells';
 
 type Row = Record<string, unknown>;
 
@@ -32,7 +34,7 @@ interface DirectoryConfig {
   title: string;
   description: string;
   searchPlaceholder: string;
-  filters: { param: string; label: string; options: { value: string; label: string }[] }[];
+  filters: FilterDef[];
   kpiDefs: { key: string; label: string }[];
 }
 
@@ -43,6 +45,8 @@ const CONFIGS: Record<'businesses' | 'enquiries', DirectoryConfig> = {
     searchPlaceholder: 'Search name, owner, category, area…',
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
     kpiDefs: [
       { key: 'businesses', label: 'Businesses' },
@@ -57,6 +61,8 @@ const CONFIGS: Record<'businesses' | 'enquiries', DirectoryConfig> = {
     searchPlaceholder: 'Search enquirer, business, product, message…',
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'responded', label: 'Responded' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
     kpiDefs: [
       { key: 'enquiries', label: 'Enquiries' },
@@ -80,6 +86,9 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [enquiryDetail, setEnquiryDetail] = useState<Row | null>(null);
+  const [sortKey, setSortKey] = useState('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [detail, setDetail] = useState<{ business: Row; recentEnquiries: Row[] } | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
 
@@ -103,6 +112,8 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
     setFilters({});
     setPage(1);
     setDetailId(null);
+    setEnquiryDetail(null);
+    setSortKey('');
   }, [view]);
 
   useEffect(() => {
@@ -120,6 +131,23 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
   }, [detailId]);
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE)), [data]);
+
+  const rawRows = data?.rows ?? [];
+  const tableRows = sortKey
+    ? [...rawRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
+    : rawRows;
+
+  const onSort = (key: string) => {
+    if (sortKey === key) setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(key);
+      setSortOrder('asc');
+    }
+  };
+
+  const viewButton = (onClick: () => void) => (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-emerald-100 hover:text-emerald-800">View</button>
+  );
 
   const businessColumns: Column<Row>[] = [
     { key: 'name', label: 'Business', render: (r) => (
@@ -140,7 +168,8 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
     { key: 'status', label: 'Status', render: (r) => badge(s(r.status)) },
     { key: 'productCount', label: 'Products', render: (r) => fmtNum(Number(r.productCount ?? 0)) },
     { key: 'enquiryCount', label: 'Enquiries', render: (r) => fmtNum(Number(r.enquiryCount ?? 0)) },
-    { key: 'createdAt', label: 'Created', render: (r) => <span className="text-slate-500">{fmtDate(r.createdAt)}</span> },
+    { key: 'createdAt', label: 'Created', sortable: true, render: (r) => <span className="text-slate-500">{fmtDate(r.createdAt)}</span> },
+    { key: '__details', label: 'Details', render: (r) => viewButton(() => setDetailId(s(r.id))) },
   ];
 
   const enquiryColumns: Column<Row>[] = [
@@ -165,7 +194,8 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
       return <span title={text} className="break-words">{text.length > 60 ? `${text.slice(0, 60)}…` : text || '—'}</span>;
     } },
     { key: 'createdAt', label: 'Received', render: (r) => <span className="text-slate-500">{fmtDate(r.createdAt)}</span> },
-    { key: 'respondedAt', label: 'Responded', render: (r) => <span className="text-slate-500">{fmtDate(r.respondedAt)}</span> },
+    { key: 'respondedAt', label: 'Responded', sortable: true, render: (r) => <span className="text-slate-500">{fmtDate(r.respondedAt)}</span> },
+    { key: '__details', label: 'Details', render: (r) => viewButton(() => setEnquiryDetail(r)) },
   ];
 
   const submitSearch = (e: React.FormEvent) => {
@@ -222,33 +252,49 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
         {config.filters.map((f) => (
           <label key={f.param} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
             {f.label}
-            <select
-              value={filters[f.param] ?? ''}
-              onChange={(e) => {
-                setPage(1);
-                setFilters((prev) => ({ ...prev, [f.param]: e.target.value }));
-              }}
-              className="input-field"
-              aria-label={`${f.label} filter`}
-            >
-              <option value="">All</option>
-              {f.options.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
+            {f.type === 'date' ? (
+              <input
+                type="date"
+                value={filters[f.param] ?? ''}
+                onChange={(e) => {
+                  setPage(1);
+                  setFilters((prev) => ({ ...prev, [f.param]: e.target.value }));
+                }}
+                className="input-field !w-40"
+                aria-label={`${f.label} filter`}
+              />
+            ) : (
+              <select
+                value={filters[f.param] ?? ''}
+                onChange={(e) => {
+                  setPage(1);
+                  setFilters((prev) => ({ ...prev, [f.param]: e.target.value }));
+                }}
+                className="input-field"
+                aria-label={`${f.label} filter`}
+              >
+                <option value="">All</option>
+                {f.options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            )}
           </label>
         ))}
       </div>
 
       <section className="card p-4">
         <DataTable
-          columns={view === 'businesses' ? businessColumns : enquiryColumns}
-          rows={data?.rows ?? []}
+          columns={(view === 'businesses' ? businessColumns : enquiryColumns).map((c) => ({ ...c, sortable: c.key === '__details' ? false : (c.sortable ?? true) }))}
+          rows={tableRows}
           rowKey={(r) => s(r.id)}
           loading={loading}
           error={error}
           empty={q || Object.values(filters).some(Boolean) ? 'No records match the current search/filters.' : 'No records yet.'}
-          onRowClick={view === 'businesses' ? (r) => setDetailId(s(r.id)) : undefined}
+          onRowClick={view === 'businesses' ? (r) => setDetailId(s(r.id)) : (r) => setEnquiryDetail(r)}
+          sortKey={sortKey}
+          sortOrder={sortOrder}
+          onSort={onSort}
           minWidth={860}
         />
         <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
@@ -275,6 +321,14 @@ export default function WomenHubDirectoryPage({ view }: { view: 'businesses' | '
           </div>
         </div>
       </section>
+
+      <RecordDetailsDrawer
+        row={enquiryDetail}
+        title={enquiryDetail ? `Enquiry · ${s(enquiryDetail.fromName) || 'Customer'}` : undefined}
+        subtitle="Women Hub enquiry"
+        fields={enquiryColumns.filter((c) => c.key !== '__details')}
+        onClose={() => setEnquiryDetail(null)}
+      />
 
       {detailId && (
         <Modal title={detail ? s(detail.business.name) || 'Business' : 'Business'} onClose={() => setDetailId(null)} wide>

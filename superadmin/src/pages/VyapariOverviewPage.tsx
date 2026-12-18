@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { vyapariApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -44,8 +43,6 @@ export default function VyapariOverviewPage() {
         <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} />
         <KpiStat label="Searches (30d)" value={k ? fmtNum(k.searches30d) : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="agriVyapari" basePath="/personas/agri-vyapari" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="card p-5">

@@ -11,7 +11,7 @@ import asyncio
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -409,9 +409,52 @@ async def personas_summary(
     }
 
 
+@personas_router.get("/{persona_key}/users")
+async def persona_users(
+    persona_key: str,
+    request: Request,
+    q: str = "",
+    kyc_status: str = "",
+    status: str = "",
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(25, ge=1, le=100),
+):
+    """Read-only user table for one persona, matching /personas/summary counts."""
+    if persona_key not in PERSONA_KEYS:
+        raise HTTPException(status_code=404, detail=f"Unknown persona: {persona_key}")
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    users = [u for u in await _collect_users(client, headers) if _persona_key(u) == persona_key]
+
+    needle = q.strip().lower()
+    if needle:
+        users = [
+            u for u in users
+            if needle in " ".join(
+                str(u.get(k) or "") for k in ("id", "name", "full_name", "phone", "email", "state", "district", "village")
+            ).lower()
+        ]
+    if kyc_status:
+        users = [u for u in users if str(u.get("kycStatus") or "pending").lower() == kyc_status.lower()]
+    if status == "suspended":
+        users = [u for u in users if str(u.get("status") or "").upper() == "SUSPENDED" or u.get("is_blocked") is True]
+    elif status:
+        users = [u for u in users if str(u.get("status") or "active").lower() == status.lower()]
+
+    total = len(users)
+    start = (page - 1) * pageSize
+    return {
+        "data": users[start:start + pageSize],
+        "total": total,
+        "page": page,
+        "pageSize": pageSize,
+        "totalPages": max(1, (total + pageSize - 1) // pageSize),
+    }
+
+
 class ExportAuditIn(BaseModel):
     widget: str = Field(min_length=2, max_length=64)
-    format: str = Field(pattern="^(csv|json)$")
+    format: str = Field(pattern="^(csv|json|pdf)$")
     reason: str = Field(min_length=3, max_length=500)
 
 

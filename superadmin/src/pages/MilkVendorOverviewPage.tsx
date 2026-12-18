@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { milkVendorApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -39,8 +38,6 @@ export default function MilkVendorOverviewPage() {
         <KpiStat label="Collection rate" value={k ? `${fmtNum(k.collectionRate)}%` : '—'} />
         <KpiStat label="Active routes" value={k ? fmtNum(k.activeRoutes) : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="milkVendor" basePath="/personas/milk-vendor" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

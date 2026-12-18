@@ -35,6 +35,7 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'ai-crop-plan', label: 'AI Crop Plan' },
     { to: 'ai-doctor', label: 'AI Doctor' },
     { to: 'book-vehicle', label: 'Book Vehicle' },
+    { to: 'chats', label: 'Farmer Chats' },
     { to: 'mandi-prices', label: 'Mandi Prices' },
     { to: 'connections', label: 'My Connections' },
     { to: 'crops', label: 'My Crops' },

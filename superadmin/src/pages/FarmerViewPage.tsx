@@ -29,11 +29,12 @@ const STATUS_FILTER: ModuleViewConfig['filters'] = [
   { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }] },
 ];
 
-const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
+export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
   'ai-crop-plan': {
     title: 'AI Crop Plan',
     description: 'AI-generated crop plans confirmed by farmers — add, edit or remove registrations.',
     opsFeature: 'farmer_crop_cycles',
+    liveMs: 15000,
     kpis: [
       { key: 'plans30d', label: 'Plans generated (30d)' },
       { key: 'uniqueFarmers', label: 'Unique farmers' },
@@ -120,8 +121,9 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
   },
   crops: {
     title: 'My Crops',
-    description: 'All crop registrations by farmers (manual entries + confirmed AI plans) — add, edit stage/area, or remove.',
+    description: 'All crop registrations by farmers (manual + AI plans), including deleted crops — add, edit stage/area, or delete.',
     opsFeature: 'farmer_crop_cycles',
+    liveMs: 15000,
     kpis: [
       { key: 'registered', label: 'Crops registered' },
       { key: 'hectares', label: 'Hectares covered' },
@@ -136,15 +138,22 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'plannedDate', label: 'Sowing date', kind: 'date' },
       { key: 'stage', label: 'Stage', kind: 'badge' },
       { key: 'season', label: 'Season', kind: 'badge' },
+      { key: 'npk', label: 'Fertiliser (NPK / acre)', kind: 'npk' },
+      { key: 'status', label: 'Status', kind: 'badge' },
+      { key: 'deletedAt', label: 'Deleted at', kind: 'date' },
+      { key: 'deleteReason', label: 'Delete reason', kind: 'text' },
     ],
     filters: [
+      { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'deleted', label: 'Deleted' }] },
       { param: 'stage', label: 'Stage', options: [{ value: 'growing', label: 'Growing' }, { value: 'harvested', label: 'Harvested' }] },
     ],
   },
   produce: {
     title: 'My Produce',
-    description: 'Produce lots listed by farmers — update status (listings have no hard delete upstream).',
+    description: 'All produce lots posted by farmers (Android + web) with full crop, quantity, price, location and photo details.',
     opsFeature: 'lots',
+    liveMs: 15000,
+    minWidth: 1350,
     kpis: [
       { key: 'listings30d', label: 'Listings (30d)' },
       { key: 'live', label: 'Live' },
@@ -152,16 +161,23 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'qtySold30d', label: 'Qty sold 30d (q)' },
     ],
     columns: [
-      { key: 'id', label: 'Listing ID', kind: 'text' },
-      { key: 'createdAt', label: 'Date', kind: 'date' },
-      { key: 'farmerId', label: 'Farmer', kind: 'text' },
-      { key: 'crop', label: 'Produce', kind: 'text' },
+      { key: '_user', label: 'Farmer', kind: 'farmer' },
+      { key: 'crop', label: 'Crop', kind: 'produce' },
+      { key: 'variety', label: 'Variety', kind: 'text' },
+      { key: 'grade', label: 'Grade', kind: 'badge' },
       { key: 'quantityQuintals', label: 'Qty (q)', kind: 'num' },
-      { key: 'expectedRate', label: 'Price', kind: 'money' },
+      { key: 'expectedRate', label: 'Expected (₹/q)', kind: 'price' },
+      { key: 'harvestDate', label: 'Harvest date', kind: 'date' },
+      { key: 'locationLabel', label: 'Village / Location', kind: 'text' },
+      { key: 'photos', label: 'Photos', kind: 'photos' },
+      { key: 'createdAt', label: 'Posted on', kind: 'date' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions', grade: 'gradeOptions' },
     filters: [
-      { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'sold', label: 'Sold' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'pending_review', label: 'Pending review' }, { value: 'sold', label: 'Sold' }, { value: 'withdrawn', label: 'Withdrawn' }, { value: 'rejected', label: 'Rejected' }, { value: 'taken_down', label: 'Taken down' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'crop', label: 'Crop', options: [] },
+      { param: 'grade', label: 'Grade', options: [{ value: 'A', label: 'Grade A' }, { value: 'B', label: 'Grade B' }, { value: 'C', label: 'Grade C' }] },
     ],
   },
   'rent-land': {
@@ -188,25 +204,52 @@ const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'rent-machinery': {
     title: 'Rent Machinery',
-    description: 'Machinery bookings by farmers — approve/decline or force-cancel (same audited actions as the equipment module).',
+    description: 'Machinery requirements posted by farmers (with owner quotes) and direct slot bookings.',
     opsFeature: 'equipment_owner_bookings',
+    liveMs: 15000,
+    minWidth: 1250,
     kpis: [
-      { key: 'bookings30d', label: 'Bookings (30d)' },
-      { key: 'activeRentals', label: 'Active rentals' },
-      { key: 'completed', label: 'Completed' },
-      { key: 'revenue30d', label: 'Revenue (30d)' },
+      { key: 'requests30d', label: 'Requests (30d)' },
+      { key: 'openRequests', label: 'Open requests' },
+      { key: 'activeRentals', label: 'Active bookings' },
+      { key: 'revenue30d', label: 'Rent revenue (30d)' },
     ],
-    columns: [
-      { key: 'id', label: 'Booking ID', kind: 'text' },
-      { key: 'createdAt', label: 'Date', kind: 'date' },
-      { key: 'userId', label: 'Farmer', kind: 'text' },
-      { key: 'equipmentName', label: 'Equipment', kind: 'text' },
-      { key: 'date', label: 'Slot date', kind: 'date' },
-      { key: 'rentRupees', label: 'Rent', kind: 'money' },
-      { key: 'status', label: 'Status', kind: 'badge' },
+    columns: [],
+    tabs: [
+      {
+        key: 'demands',
+        label: 'Machinery Requests',
+        columns: [
+          { key: '_user', label: 'Farmer', kind: 'farmer' },
+          { key: 'machineType', label: 'Machine', kind: 'text' },
+          { key: 'period', label: 'Required period', kind: 'text' },
+          { key: 'village', label: 'Village', kind: 'text' },
+          { key: 'acres', label: 'Acres', kind: 'num' },
+          { key: 'budgetPerHourRupees', label: 'Budget (₹/hr)', kind: 'priceHr' },
+          { key: 'quotes', label: 'Owner quotes', kind: 'quotes' },
+          { key: 'notes', label: 'Notes', kind: 'text' },
+          { key: 'createdAt', label: 'Posted on', kind: 'date' },
+          { key: 'status', label: 'Status', kind: 'badge' },
+        ],
+      },
+      {
+        key: 'bookings',
+        label: 'Direct Bookings',
+        actions: true,
+        columns: [
+          { key: '_user', label: 'Farmer', kind: 'farmer' },
+          { key: 'equipmentName', label: 'Equipment', kind: 'text' },
+          { key: 'period', label: 'Slot / Period', kind: 'text' },
+          { key: 'rentRupees', label: 'Rent', kind: 'money' },
+          { key: 'createdAt', label: 'Booked on', kind: 'date' },
+          { key: 'status', label: 'Status', kind: 'badge' },
+        ],
+      },
     ],
+    dynamicFilterOptions: { machineType: 'machineTypeOptions' },
     filters: [
-      { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'accepted', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open request' }, { value: 'closed', label: 'Closed request' }, { value: 'pending', label: 'Pending booking' }, { value: 'accepted', label: 'Active booking' }, { value: 'completed', label: 'Completed booking' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'machineType', label: 'Machine type', options: [] },
     ],
   },
   'vyapari-requirements': {

@@ -1,7 +1,7 @@
 import ModuleViewPage, { type ModuleViewConfig } from './ModuleViewPage';
 import { milkVendorApi } from '../lib/api';
 
-const MILK_VIEWS: Record<string, ModuleViewConfig> = {
+export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
   'bills-payments': {
     title: 'Bills & Payments',
     description: 'Vendor bills — audited cancellation only (billing amounts are never fabricated from superadmin).',

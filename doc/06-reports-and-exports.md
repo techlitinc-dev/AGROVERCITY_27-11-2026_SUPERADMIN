@@ -35,6 +35,8 @@ Pre-built reports keep their date-range picker; all other filters are fixed by t
 - Every export (builder or pre-built) → `AuditModal` reason → [Audit Log](07-audit-log.md) entry with source, filters, row count, format.
 - Async job statuses: queued → running → ready (download) / failed (retry). Jobs list per operator, last 30 days.
 
+> PDF exports (client-side generated, e.g. the AI Analysis run-log and per-user reports, see [05.04](05-common-features/05-04-ai-analysis.md)) reuse the same mandatory-reason audit step via `POST /api/dashboard/export` with `format: "pdf"`; they are not routed through the async job pipeline.
+
 ## Acceptance criteria
 
 - [ ] Any module page's export produces byte-identical output when rebuilt here with the same filters.

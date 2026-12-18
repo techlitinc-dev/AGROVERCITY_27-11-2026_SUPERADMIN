@@ -6,6 +6,7 @@ Rows are proxied from the upstream admin endpoints (including the new
 Mutations go through the audited operations engine (`ops/*` registry keys).
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -58,6 +59,138 @@ def _in_last_days(row_time, days: int) -> bool:
     return dt >= _now() - timedelta(days=days)
 
 
+def _parse_day(value) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.strip()[:10]).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _in_date_range(row_time, date_from: str = "", date_to: str = "") -> bool:
+    if not date_from and not date_to:
+        return True
+    dt = _parse_day(row_time)
+    if dt is None:
+        return False
+    start, end = _parse_day(date_from), _parse_day(date_to)
+    if start and dt < start:
+        return False
+    if end and dt > end:
+        return False
+    return True
+
+
+async def _user_directory(client, headers) -> dict[str, dict]:
+    users: dict[str, dict] = {}
+    for page in range(1, 11):
+        payload = await _get(client, headers, "/v1/admin/users", page=page, pageSize=100)
+        batch = _rows(payload)
+        for u in batch:
+            if u.get("id"):
+                users[str(u["id"])] = u
+        if not batch or len(batch) < 100:
+            break
+    return users
+
+
+def _lot_region_text(lot: dict) -> str:
+    parts = [str(lot.get("state") or ""), str(lot.get("district") or "")]
+    loc = lot.get("location")
+    if isinstance(loc, dict):
+        parts.extend(str(loc.get(k) or "") for k in ("village", "district", "state"))
+    elif loc:
+        parts.append(str(loc))
+    return " ".join(parts).lower()
+
+
+def _lot_location(lot: dict) -> str:
+    parts: list[str] = []
+    village = str(lot.get("village") or "").strip()
+    if village:
+        parts.append(village)
+    loc = lot.get("location")
+    candidates = (loc.get("village"), loc.get("district"), loc.get("state")) if isinstance(loc, dict) else ((loc,) if loc else ())
+    for val in candidates:
+        text = str(val or "").strip()
+        if text and text.lower() not in {p.lower() for p in parts}:
+            parts.append(text)
+    return ", ".join(parts)
+
+
+def _lot_qty(lot: dict):
+    qty = lot.get("quantityQuintals")
+    if qty is None:
+        qty = lot.get("quantityQuintal") if lot.get("quantityQuintal") is not None else lot.get("quantity")
+    return qty
+
+
+def _lot_rate(lot: dict):
+    rate = lot.get("expectedRate")
+    return rate if rate is not None else lot.get("expectedPricePerQuintal")
+
+
+def _matches_search(search: dict, lot: dict) -> bool:
+    if str(lot.get("status") or "open").lower() != "open":
+        return False
+    if search.get("searcherId") and str(lot.get("farmerId") or "") == str(search.get("searcherId")):
+        return False
+    crop = str(search.get("crop") or "").strip().lower()
+    if crop and crop not in str(lot.get("crop") or "").lower():
+        return False
+    state = str(search.get("state") or "").strip().lower()
+    if state and state not in _lot_region_text(lot):
+        return False
+    rate = _lot_rate(lot)
+    rate_num = float(rate) if isinstance(rate, (int, float)) else 0.0
+    min_rate, max_rate = search.get("minRate"), search.get("maxRate")
+    if isinstance(min_rate, (int, float)) and rate_num < min_rate:
+        return False
+    if isinstance(max_rate, (int, float)) and rate_num > max_rate:
+        return False
+    min_qty = search.get("minQty")
+    if isinstance(min_qty, (int, float)):
+        qty = _lot_qty(lot)
+        qty_num = float(qty) if isinstance(qty, (int, float)) else 0.0
+        if qty_num < min_qty:
+            return False
+    return True
+
+
+def _lot_brief(lot: dict, users: dict[str, dict]) -> dict:
+    farmer = users.get(str(lot.get("farmerId") or "")) or {}
+    photos = lot.get("photos")
+    if not isinstance(photos, list):
+        photos = [photos] if photos else []
+    return {
+        "id": lot.get("id"),
+        "crop": lot.get("crop") or "",
+        "variety": lot.get("variety") or "",
+        "grade": lot.get("grade") or "",
+        "quantityQuintals": _lot_qty(lot),
+        "expectedRate": _lot_rate(lot),
+        "harvestDate": lot.get("harvestDate") or "",
+        "locationLabel": _lot_location(lot),
+        "status": lot.get("status") or "open",
+        "photos": [p for p in photos if p],
+        "farmerName": farmer.get("name") or lot.get("farmerName") or "",
+    }
+
+
+def _price_range_label(search: dict) -> str:
+    lo, hi = search.get("minRate"), search.get("maxRate")
+    has_lo = isinstance(lo, (int, float))
+    has_hi = isinstance(hi, (int, float))
+    if has_lo and has_hi:
+        return f"₹{lo:,.0f} – ₹{hi:,.0f}/q"
+    if has_lo:
+        return f"From ₹{lo:,.0f}/q"
+    if has_hi:
+        return f"Up to ₹{hi:,.0f}/q"
+    return "Any price"
+
+
 @router.get("/overview")
 async def overview(request: Request):
     client = get_http(request)
@@ -92,24 +225,67 @@ async def overview(request: Request):
 async def find_produce(
     request: Request,
     crop: str = "",
+    state: str = "",
     zeroResult: str = "",
     days: int = Query(0, ge=0),
+    date_from: str = "",
+    date_to: str = "",
     page: int = 1,
     pageSize: int = 50,
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(
-        client, headers, "/v1/admin/vyapari/produce-searches",
-        crop=crop, zeroResult=zeroResult, days=days, page=page, pageSize=pageSize,
+    payload, wide_payload, users, lots_payload = await asyncio.gather(
+        _get(client, headers, "/v1/admin/vyapari/produce-searches", crop=crop, zeroResult=zeroResult, days=days, page=1, pageSize=200),
+        _get(client, headers, "/v1/admin/vyapari/produce-searches", days=30, page=1, pageSize=200),
+        _user_directory(client, headers),
+        _get(client, headers, "/v1/admin/lots", page=1, pageSize=100),
     )
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/produce-searches", days=30, page=1, pageSize=200))
+
+    def enrich(r: dict) -> dict:
+        uid = str(r.get("searcherId") or "")
+        u = users.get(uid) or {}
+        matches = [_lot_brief(lot, users) for lot in lots_payload_rows if _matches_search(r, lot)]
+        min_qty = r.get("minQty")
+        return {
+            **r,
+            "cropLabel": str(r.get("crop") or "").strip() or "All crops",
+            "priceRangeLabel": _price_range_label(r),
+            "qtyLabel": f"{min_qty:g} q" if isinstance(min_qty, (int, float)) else "Any qty",
+            "currentMatchCount": len(matches),
+            "matchedLots": matches[:5],
+            "_user": {
+                "id": uid,
+                "name": u.get("name") or r.get("searcherName") or "",
+                "phone": u.get("phone") or "",
+                "persona": r.get("searcherPersona") or u.get("primaryProfile") or u.get("activeProfile") or "",
+            },
+        }
+
+    lots_payload_rows = _rows(lots_payload)
+    fetched = _rows(payload)
+    if crop:
+        fetched = [r for r in fetched if crop.lower() in str(r.get("crop") or "").lower()]
+    if state:
+        fetched = [r for r in fetched if state.lower() in str(r.get("state") or "").lower()]
+    if zeroResult in ("true", "1"):
+        fetched = [r for r in fetched if not r.get("resultCount")]
+    elif zeroResult in ("false", "0"):
+        fetched = [r for r in fetched if r.get("resultCount")]
+    if date_from or date_to:
+        fetched = [r for r in fetched if _in_date_range(r.get("at") or r.get("createdAt"), date_from, date_to)]
+
+    start = (page - 1) * pageSize
+    rows = [enrich(r) for r in fetched[start:start + pageSize]]
+    wide = _rows(wide_payload)
     crop_counts: dict[str, int] = {}
     for r in wide:
-        key = str(r.get("crop") or "—")
+        key = str(r.get("crop") or "All crops")
         crop_counts[key] = crop_counts.get(key, 0) + 1
     top_crop = max(crop_counts, key=crop_counts.get) if crop_counts else None
+    all_searches = _rows(payload) if not (crop or state or date_from or date_to) else wide
+    crops = sorted({str(r.get("crop")).strip() for r in all_searches if str(r.get("crop") or "").strip()})
+    states = sorted({str(r.get("state")).strip() for r in all_searches if str(r.get("state") or "").strip()})
     return {
         "kpis": {
             "searches30d": len(wide),
@@ -118,9 +294,11 @@ async def find_produce(
             "zeroResult": sum(1 for r in wide if not r.get("resultCount")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
+        "total": len(fetched),
         "page": page,
         "pageSize": pageSize,
+        "cropOptions": [{"value": c, "label": c} for c in crops],
+        "stateOptions": [{"value": s, "label": s} for s in states],
     }
 
 

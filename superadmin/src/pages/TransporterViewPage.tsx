@@ -22,7 +22,7 @@ const STATUS_FILTERS: ModuleViewConfig['filters'] = [
   { param: 'status', label: 'Status', options: [{ value: 'requested', label: 'Requested' }, { value: 'accepted', label: 'Accepted' }, { value: 'enRoute', label: 'In transit' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },
 ];
 
-const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
+export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
   bilty: {
     title: 'Bilty',
     description: 'Digital bilty records derived from trip bookings (LR no., consignor → consignee). Read-only — legal receipts.',
@@ -141,46 +141,61 @@ const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'vehicles-drivers': {
     title: 'Vehicles and Drivers',
-    description: 'Fleet vehicles and team drivers — add, edit, approve/verify, suspend and delete (audited).',
+    description: 'Full fleet vehicle registry (owner, driver, permit, pricing, documents, availability) and team/vehicle-listed drivers.',
     opsFeature: 'transporter_vehicles',
+    liveMs: 15000,
+    minWidth: 1350,
     kpis: [
       { key: 'vehicles', label: 'Vehicles' },
       { key: 'drivers', label: 'Drivers' },
       { key: 'verifiedPairs', label: 'Verified pairs' },
       { key: 'pendingApproval', label: 'Pending approval' },
     ],
-    columns: [
-      { key: 'vehicleNo', label: 'Vehicle no', kind: 'text' },
-      { key: 'type', label: 'Type', kind: 'badge' },
-      { key: 'capacityTonnes', label: 'Capacity (t)', kind: 'num' },
-      { key: 'ownerId', label: 'Owner', kind: 'text' },
-      { key: 'docStatus', label: 'Status', kind: 'badge' },
-    ],
-    filters: [
-      { param: 'status', label: 'Status', options: [{ value: 'verified', label: 'Verified' }, { value: 'pending', label: 'Pending' }, { value: 'suspended', label: 'Suspended' }] },
-    ],
+    columns: [],
     tabs: [
       {
         key: 'vehicles',
         label: 'Vehicles',
+        opsFeature: 'transporter_vehicles',
         columns: [
-          { key: 'vehicleNo', label: 'Vehicle no', kind: 'text' },
-          { key: 'type', label: 'Type', kind: 'badge' },
+          { key: 'vehicleNo', label: 'Vehicle no', kind: 'entity' },
+          { key: 'type', label: 'Type', kind: 'text' },
           { key: 'capacityTonnes', label: 'Capacity (t)', kind: 'num' },
-          { key: 'ownerId', label: 'Owner', kind: 'text' },
-          { key: 'docStatus', label: 'Status', kind: 'badge' },
+          { key: '_user', label: 'Transporter / Owner', kind: 'farmer' },
+          { key: 'permitLabel', label: 'Permit', kind: 'text' },
+          { key: 'pricingLabel', label: 'Rate', kind: 'text' },
+          { key: 'assignedDriverName', label: 'Driver on vehicle', kind: 'driverContact' },
+          { key: 'rcDocUrl', label: 'RC doc', kind: 'link' },
+          { key: 'insuranceDocUrl', label: 'Insurance doc', kind: 'link' },
+          { key: 'insuranceExpiry', label: 'Insurance exp', kind: 'date' },
+          { key: 'pucExpiry', label: 'PUC exp', kind: 'date' },
+          { key: 'fitnessExpiry', label: 'Fitness exp', kind: 'date' },
+          { key: 'availableNow', label: 'Availability', kind: 'boolAvail' },
+          { key: 'docStatus', label: 'Verification', kind: 'badge' },
+          { key: 'createdAt', label: 'Registered on', kind: 'date' },
         ],
       },
       {
         key: 'drivers',
         label: 'Drivers',
+        opsFeature: 'transporter_drivers',
         columns: [
-          { key: 'name', label: 'Driver', kind: 'text' },
+          { key: 'name', label: 'Driver', kind: 'entity' },
           { key: 'phone', label: 'Mobile', kind: 'text' },
-          { key: 'fleetOwnerId', label: 'Fleet owner', kind: 'text' },
+          { key: 'licenceNo', label: 'Licence no', kind: 'text' },
+          { key: '_user', label: 'Transporter / Fleet owner', kind: 'farmer' },
+          { key: 'assignedVehiclesLabel', label: 'Assigned vehicles', kind: 'text' },
+          { key: 'source', label: 'Source', kind: 'driverSource' },
           { key: 'status', label: 'Status', kind: 'badge' },
+          { key: 'createdAt', label: 'Added on', kind: 'date' },
         ],
       },
+    ],
+    dynamicFilterOptions: { vehicleType: 'vehicleTypeOptions' },
+    filters: [
+      { param: 'status', label: 'Verification', options: [{ value: 'verified', label: 'Verified' }, { value: 'pending', label: 'Pending approval' }, { value: 'rejected', label: 'Rejected' }, { value: 'suspended', label: 'Suspended' }] },
+      { param: 'vehicleType', label: 'Vehicle type', options: [] },
+      { param: 'availability', label: 'Availability', options: [{ value: 'available', label: 'Available now' }, { value: 'unavailable', label: 'Not available' }, { value: 'suspended', label: 'Suspended' }] },
     ],
   },
 };

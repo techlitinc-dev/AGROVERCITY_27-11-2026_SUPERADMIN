@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
+import PersonaDataExplorer from '../components/PersonaDataExplorer';
 import { api, ApiClientError, type PersonaSummaryRow, type PersonasSummary } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 import { PERSONAS } from '../lib/personas';
-import { PERSONA_FEATURES } from '../lib/personaFeatures';
 
 type SortKey = 'totalUsers' | 'sharePct' | 'newInRange' | 'activeInRange' | 'kycVerifiedPct' | 'suspended' | 'agriCoins' | 'label';
 
@@ -162,16 +162,13 @@ export default function PersonasDashboardPage() {
     },
   ];
 
-  const featureBase = focusedPersona?.route ?? '';
-  const features = focusedPersona ? PERSONA_FEATURES[focusedPersona.key] ?? [] : [];
-
   return (
     <div className="animate-fade-in space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Personas</h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Compare all 9 personas side by side — click any column header to sort, or pick a persona to jump into its features.
+            Compare all 9 personas side by side, or select a persona to browse its users and detailed feature tables.
           </p>
         </div>
         <button type="button" onClick={() => void load()} disabled={loading} className="btn-ghost !py-1.5 text-xs">
@@ -276,28 +273,7 @@ export default function PersonasDashboardPage() {
       </section>
 
       {focusedPersona && focusedPersona.totalUsers > 0 && (
-        <section className="card p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">{focusedPersona.label} · Feature views</h2>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Persona-specific features</p>
-            </div>
-            <Link to={focusedPersona.route} className="text-xs font-bold text-emerald-700 hover:underline">
-              Open {focusedPersona.label} overview →
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((f) => (
-              <Link
-                key={f.to}
-                to={`${featureBase}/${f.to}`}
-                className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-900"
-              >
-                {f.label}
-              </Link>
-            ))}
-          </div>
-        </section>
+        <PersonaDataExplorer key={focusedPersona.key} personaKey={focusedPersona.key} />
       )}
     </div>
   );

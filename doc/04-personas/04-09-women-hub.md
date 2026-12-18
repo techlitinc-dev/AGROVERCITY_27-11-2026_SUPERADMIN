@@ -15,7 +15,7 @@ KPIs: total women-hub users · active enterprises · income recorded (30d) · ki
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Home Enterprise Income · Kitchen Garden Planner · My Business & Management · Businesses Directory · Enquiries Directory
-- **COMMON FEATURES**: 16 hubs pre-filtered to Women Hub.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Women Hub.
 
 ## Feature views
 

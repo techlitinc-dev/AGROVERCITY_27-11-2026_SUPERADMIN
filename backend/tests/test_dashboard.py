@@ -159,3 +159,17 @@ def test_personas_summary_all_nine_sorted_keys(client):
     assert by_key["agriVyapari"]["route"] == "/personas/agri-vyapari"
     assert by_key["milkVendor"]["totalUsers"] == 0
     assert by_key["milkVendor"]["kycVerifiedPct"] is None
+
+
+def test_persona_users_matches_summary_and_filters(client):
+    r = client.get("/api/personas/farmer/users", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    assert [u["id"] for u in body["data"]] == ["u-1"]
+
+    assert client.get("/api/personas/agriVyapari/users", headers=AUTH).json()["total"] == 1
+    assert client.get("/api/personas/milkVendor/users", headers=AUTH).json()["total"] == 0
+    assert client.get("/api/personas/farmer/users?kyc_status=pending", headers=AUTH).json()["total"] == 0
+    assert client.get("/api/personas/farmer/users?q=nonexistent", headers=AUTH).json()["total"] == 0
+    assert client.get("/api/personas/unknown/users", headers=AUTH).status_code == 404

@@ -69,8 +69,23 @@ def test_vehicles_drivers_tabs(client):
     assert r.status_code == 200
     body = r.json()
     assert body["kpis"] == {"vehicles": 3, "drivers": 2, "verifiedPairs": 1, "pendingApproval": 1}
-    assert len(body["tabsData"]["vehicles"]["rows"]) == 3
-    assert len(body["tabsData"]["drivers"]["rows"]) == 2
+    vehicles = body["tabsData"]["vehicles"]["rows"]
+    drivers = body["tabsData"]["drivers"]["rows"]
+    assert len(vehicles) == 3
+    assert len(drivers) == 2
+    v1 = next(v for v in vehicles if v["id"] == "veh-1")
+    assert v1["_user"] == {"id": "u-2", "name": "Broker Vijay", "phone": "+919888888888", "persona": "transporter"}
+    assert v1["permitLabel"] == "State Permit"
+    assert v1["pricingLabel"] == "₹35/km"
+    assert v1["availableNow"] is True
+    assert body["vehicleTypeOptions"] == [{"value": "pickup", "label": "pickup (1)"}, {"value": "truck", "label": "truck (2)"}]
+
+    avail = client.get("/api/personas/transporter/vehicles-drivers?availability=available", headers=AUTH).json()
+    assert avail["tabsData"]["vehicles"]["total"] == 1
+    assert avail["tabsData"]["vehicles"]["rows"][0]["id"] == "veh-1"
+    by_type = client.get("/api/personas/transporter/vehicles-drivers?vehicleType=pickup", headers=AUTH).json()
+    assert by_type["tabsData"]["vehicles"]["total"] == 1
+    assert by_type["tabsData"]["vehicles"]["rows"][0]["id"] == "veh-2"
 
 
 def test_connections_view(client):
@@ -120,6 +135,57 @@ def test_business_management_tabs(client):
     tabs = body["tabsData"]
     assert set(tabs.keys()) == {"pnl", "remaining", "payments"}
     assert tabs["remaining"]["rows"][0]["customer"] == "Asha"
+
+
+def test_women_hub_date_and_dimension_filters(client):
+    # Overview date window
+    all_time = client.get("/api/personas/women-hub/overview?range=all", headers=AUTH).json()
+    assert all_time["kpis"]["income30d"] == 800.0
+    assert all_time["kpis"]["ledgerEntries30d"] == 2
+    custom = client.get("/api/personas/women-hub/overview?date_from=2026-11-27&date_to=2026-11-29", headers=AUTH).json()
+    assert custom["kpis"]["income30d"] == 500.0
+    assert custom["kpis"]["ledgerEntries30d"] == 1
+    assert len(custom["recentIncome"]) == 1
+    garden_window = client.get("/api/personas/women-hub/overview?date_from=2026-11-19&date_to=2026-11-29", headers=AUTH).json()
+    assert [g["id"] for g in garden_window["recentGardens"]] == ["wg-1"]
+    today = client.get("/api/personas/women-hub/overview?range=today", headers=AUTH).json()
+    assert today["kpis"]["income30d"] == 0.0
+
+    # Income month / category / date range
+    inc = client.get("/api/personas/women-hub/home-enterprise-income?category=pickles&month=2026-11", headers=AUTH).json()
+    assert inc["total"] == 1
+    assert inc["rows"][0]["id"] == "wi-1"
+    assert inc["rows"][0]["_user"]["id"] == "u-1"
+    assert {o["value"] for o in inc["categoryOptions"]} == {"pickles", "papad"}
+    inc_range = client.get("/api/personas/women-hub/home-enterprise-income?date_from=2026-11-26&date_to=2026-11-30", headers=AUTH).json()
+    assert [r["id"] for r in inc_range["rows"]] == ["wi-1"]
+    assert client.get("/api/personas/women-hub/home-enterprise-income?month=2026-10", headers=AUTH).json()["total"] == 0
+
+    # Gardens item / date range
+    gar = client.get("/api/personas/women-hub/kitchen-garden-planner?item=Tomato", headers=AUTH).json()
+    assert [r["id"] for r in gar["rows"]] == ["wg-2"]
+    gar_range = client.get("/api/personas/women-hub/kitchen-garden-planner?date_from=2026-11-01&date_to=2026-11-30", headers=AUTH).json()
+    assert gar_range["total"] == 2
+    assert {o["value"] for o in gar_range["itemOptions"]} == {"Chilli", "Tomato"}
+
+    # Ledgers customer / sign / date range across all tabs
+    led = client.get("/api/personas/women-hub/business-management?customer=Asha&sign=profit", headers=AUTH).json()
+    assert led["total"] == 1
+    assert led["tabsData"]["pnl"]["rows"][0]["customer"] == "Asha"
+    assert led["tabsData"]["remaining"]["rows"][0]["customer"] == "Asha"
+    assert led["tabsData"]["payments"]["rows"][0]["customer"] == "Asha"
+    led_range = client.get("/api/personas/women-hub/business-management?date_from=2026-11-27&date_to=2026-11-29", headers=AUTH).json()
+    assert led_range["total"] == 1
+    assert led_range["tabsData"]["payments"]["total"] == 1
+    led_none = client.get("/api/personas/women-hub/business-management?date_from=2026-12-01", headers=AUTH).json()
+    assert led_none["total"] == 0
+    assert led_none["tabsData"]["payments"]["total"] == 0
+
+    # Directories date range
+    biz = client.get("/api/personas/women-hub/businesses?date_from=2026-11-15&date_to=2026-12-05", headers=AUTH).json()
+    assert [r["id"] for r in biz["rows"]] == ["wb-2"]
+    enq = client.get("/api/personas/women-hub/enquiries?date_from=2026-12-03&date_to=2026-12-03", headers=AUTH).json()
+    assert [r["id"] for r in enq["rows"]] == ["enq-2"]
 
 
 # -------------------------------------------------------------------- registry

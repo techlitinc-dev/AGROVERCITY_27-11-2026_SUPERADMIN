@@ -10,6 +10,7 @@ import FarmLandlordOverviewPage from './pages/FarmLandlordOverviewPage';
 import FarmLandlordViewPage from './pages/FarmLandlordViewPage';
 import GurukulOverviewPage from './pages/GurukulOverviewPage';
 import GurukulViewPage from './pages/GurukulViewPage';
+import FarmerChatsPage from './pages/FarmerChatsPage';
 import FarmerOverviewPage from './pages/FarmerOverviewPage';
 import FarmerViewPage from './pages/FarmerViewPage';
 import KycQueuePage from './pages/KycQueuePage';
@@ -64,6 +65,7 @@ export default function App() {
         <Route path="/personas/farm-landlord" element={<FarmLandlordOverviewPage />} />
         <Route path="/personas/farm-landlord/:view" element={<FarmLandlordViewPage />} />
         <Route path="/personas/farmer" element={<FarmerOverviewPage />} />
+        <Route path="/personas/farmer/chats" element={<FarmerChatsPage />} />
         <Route path="/personas/farmer/:view" element={<FarmerViewPage />} />
         <Route path="/personas/gurukul-instructor" element={<GurukulOverviewPage />} />
         <Route path="/personas/gurukul-instructor/:view" element={<GurukulViewPage />} />

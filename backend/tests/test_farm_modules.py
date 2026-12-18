@@ -89,19 +89,33 @@ def test_farmer_crops_view(client):
     r = client.get("/api/personas/farmer/crops", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
-    # My Crops now includes both manual crops and confirmed AI plans (Android sets fromPlanner=True)
-    assert body["total"] == 4
+    # My Crops includes manual + AI plans + soft-deleted rows; KPIs count active only
+    assert body["total"] == 5
     assert body["kpis"]["registered"] == 4
     assert body["kpis"]["growing"] == 3
     assert body["kpis"]["harvested"] == 1
-    assert body["kpis"]["hectares"] == 4.5  # (2.0 + 1.5 + 2.5 + 5.0) acres -> 4.5 ha
+    assert body["kpis"]["hectares"] == 4.5  # deleted cc-5's 1.0 acre excluded
     assert {row["source"] for row in body["rows"]} == {"AI Plan", "Manual"}
     assert all(row["_user"]["id"] in ("u-1", "u-2") for row in body["rows"])
+    deleted_row = next(r for r in body["rows"] if r["id"] == "cc-5")
+    assert deleted_row["isDeleted"] is True
+    assert deleted_row["status"] == "deleted"
+    assert deleted_row["deletedByRole"] == "farmer"
+    wheat_row = next(r for r in body["rows"] if r["id"] == "cc-1")
+    assert wheat_row["npk"]["source"] == "calculated"
+    assert wheat_row["npk"]["ureaKgPerAcre"] == 69.6
 
     manual = client.get("/api/personas/farmer/crops?source=manual", headers=AUTH).json()
-    assert manual["total"] == 2
+    assert manual["total"] == 3
     planner = client.get("/api/personas/farmer/crops?source=planner", headers=AUTH).json()
     assert planner["total"] == 2
+    active = client.get("/api/personas/farmer/crops?status=active", headers=AUTH).json()
+    assert active["total"] == 4
+    assert all(not r["isDeleted"] for r in active["rows"])
+    deleted = client.get("/api/personas/farmer/crops?status=deleted", headers=AUTH).json()
+    assert deleted["total"] == 1
+    assert deleted["rows"][0]["id"] == "cc-5"
+    assert deleted["kpis"]["registered"] == 4
 
 
 def test_farmer_produce_view(client):
@@ -109,6 +123,25 @@ def test_farmer_produce_view(client):
     assert r.status_code == 200
     body = r.json()
     assert body["kpis"] == {"listings30d": 2, "live": 1, "sold": 1, "qtySold30d": 25.0}
+    lot1 = next(row for row in body["rows"] if row["id"] == "lot-1")
+    assert lot1["_user"] == {"id": "u-1", "name": "", "phone": "", "persona": "farmer"}
+    assert lot1["variety"] == "Bhagwa"
+    assert lot1["grade"] == "A"
+    assert lot1["harvestDate"] == "2026-11-27"
+    assert lot1["locationLabel"] == "Niphad, Niphad Phata"
+    assert lot1["photoCount"] == 1
+    assert lot1["expectedRate"] == 1500
+    assert body["cropOptions"] == [{"value": "Onion", "label": "Onion (1)"}, {"value": "Tomato", "label": "Tomato (1)"}]
+    assert body["gradeOptions"] == [{"value": "A", "label": "Grade A (1)"}]
+
+    by_crop = client.get("/api/personas/farmer/produce?crop=tomato", headers=AUTH).json()
+    assert by_crop["total"] == 1
+    assert by_crop["rows"][0]["id"] == "lot-1"
+    by_grade = client.get("/api/personas/farmer/produce?grade=B", headers=AUTH).json()
+    assert by_grade["total"] == 0
+    by_status = client.get("/api/personas/farmer/produce?status=sold", headers=AUTH).json()
+    assert by_status["total"] == 1
+    assert by_status["rows"][0]["id"] == "lot-2"
 
 
 def test_rent_land_view(client):
@@ -125,10 +158,32 @@ def test_rent_machinery_view(client):
     r = client.get("/api/personas/farmer/rent-machinery", headers=AUTH)
     assert r.status_code == 200
     body = r.json()
-    assert body["kpis"]["bookings30d"] == 3
-    assert body["kpis"]["activeRentals"] == 1
-    assert body["kpis"]["completed"] == 1
-    assert body["kpis"]["revenue30d"] == 900.0  # one completed rental in the last 30d
+    assert body["kpis"] == {"requests30d": 1, "openRequests": 1, "activeRentals": 1, "revenue30d": 900.0}
+    demands = body["tabsData"]["demands"]["rows"]
+    bookings = body["tabsData"]["bookings"]["rows"]
+    assert len(demands) == 1
+    assert len(bookings) == 3
+    d = demands[0]
+    assert d["id"] == "eqd-1"
+    assert d["_user"]["id"] == "u-1"
+    assert d["_user"]["persona"] == "farmer"
+    assert d["machineType"] == "Tractor"
+    assert d["period"] == "16/12/2026 – 18/12/2026"
+    assert d["village"] == "Satpur"
+    assert d["budgetPerHourRupees"] == 1000
+    assert d["quoteCount"] == 1
+    assert d["lowestQuoteRupees"] == 950
+    assert d["quotes"][0]["ownerName"] == "Vijay Owner"
+    assert bookings[0]["period"].endswith("Morning") or bookings[0]["period"].endswith("Full day")
+    assert all(b["_user"]["id"] in ("u-1", "u-2") for b in bookings)
+    assert {o["value"] for o in body["machineTypeOptions"]} == {"Tractor", "Swaraj Tractor", "Thresher T-2"}
+
+    open_only = client.get("/api/personas/farmer/rent-machinery?status=open", headers=AUTH).json()
+    assert open_only["tabsData"]["demands"]["total"] == 1
+    assert open_only["tabsData"]["bookings"]["total"] == 0
+    tractor_only = client.get("/api/personas/farmer/rent-machinery?machineType=Swaraj", headers=AUTH).json()
+    assert tractor_only["tabsData"]["demands"]["total"] == 0
+    assert tractor_only["tabsData"]["bookings"]["total"] == 2
 
 
 def test_vyapari_requirements_farmer_view(client):

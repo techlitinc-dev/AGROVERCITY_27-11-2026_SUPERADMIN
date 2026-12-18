@@ -1,7 +1,7 @@
 import ModuleViewPage, { type ModuleViewConfig } from './ModuleViewPage';
 import { womenHubApi } from '../lib/api';
 
-const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
+export const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
   'home-enterprise-income': {
     title: 'Home Enterprise Income',
     description: 'Monthly income entries per home enterprise — add, edit and delete (audited).',
@@ -13,17 +13,21 @@ const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'topCategory', label: 'Top enterprise category' },
     ],
     columns: [
-      { key: 'updatedAt', label: 'Date', kind: 'date' },
-      { key: 'ownerUid', label: 'User', kind: 'text' },
+      { key: '_user', label: 'User', kind: 'farmer' },
       { key: 'enterpriseName', label: 'Enterprise', kind: 'text' },
       { key: 'category', label: 'Category', kind: 'badge' },
       { key: 'month', label: 'Month', kind: 'text' },
       { key: 'revenuePaisa', label: 'Income', kind: 'paise' },
       { key: 'profitPaisa', label: 'Profit', kind: 'paise' },
+      { key: 'updatedAt', label: 'Updated on', kind: 'date' },
       { key: 'note', label: 'Note', kind: 'text' },
     ],
+    dynamicFilterOptions: { category: 'categoryOptions' },
     filters: [
-      { param: 'month', label: 'Month (YYYY-MM)', options: [] },
+      { param: 'month', label: 'Month', type: 'month', options: [] },
+      { param: 'category', label: 'Category', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   'kitchen-garden-planner': {
@@ -37,15 +41,19 @@ const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'topItem', label: 'Top grown item' },
     ],
     columns: [
-      { key: 'ownerUid', label: 'User', kind: 'text' },
+      { key: '_user', label: 'User', kind: 'farmer' },
       { key: 'name', label: 'Item', kind: 'text' },
       { key: 'planCategory', label: 'Garden', kind: 'text' },
       { key: 'season', label: 'Season', kind: 'badge' },
       { key: 'sownOn', label: 'Planted', kind: 'date' },
       { key: 'stage', label: 'Stage', kind: 'badge' },
     ],
+    dynamicFilterOptions: { item: 'itemOptions' },
     filters: [
       { param: 'stage', label: 'Stage', options: [{ value: 'sowing', label: 'Sowing' }, { value: 'sprout', label: 'Sprout' }, { value: 'vegetative', label: 'Vegetative' }, { value: 'flowering', label: 'Flowering' }, { value: 'harvest', label: 'Harvest' }] },
+      { param: 'item', label: 'Item', options: [] },
+      { param: 'date_from', label: 'Planted from', type: 'date', options: [] },
+      { param: 'date_to', label: 'Planted to', type: 'date', options: [] },
     ],
   },
   'business-management': {
@@ -66,7 +74,12 @@ const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'profitPaisa', label: 'Profit/Loss', kind: 'paise' },
       { key: 'remainingPaisa', label: 'Remaining', kind: 'paise' },
     ],
-    filters: [],
+    filters: [
+      { param: 'customer', label: 'Customer', type: 'text', placeholder: 'Customer name…', options: [] },
+      { param: 'sign', label: 'P&L', options: [{ value: 'profit', label: 'Profit' }, { value: 'loss', label: 'Loss' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+    ],
     tabs: [
       {
         key: 'pnl',

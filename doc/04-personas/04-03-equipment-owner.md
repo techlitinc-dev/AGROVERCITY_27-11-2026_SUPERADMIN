@@ -15,7 +15,7 @@ KPIs: total owners · equipment listed · bookings (30d) · booking value (30d) 
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Booking Request · Equipment Schedule · My Equipment · Progress Status
-- **COMMON FEATURES**: 16 hubs pre-filtered to Equipment Owner.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Equipment Owner.
 
 ## Feature views
 

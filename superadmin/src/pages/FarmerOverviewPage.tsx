@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { farmerApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -39,8 +38,6 @@ export default function FarmerOverviewPage() {
         <KpiStat label="Produce listed (30d)" value={k ? fmtNum(k.produceListed30d) : '—'} />
         <KpiStat label="Vehicle bookings (30d)" value={k ? fmtNum(k.vehicleBookings30d) : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="farmer" basePath="/personas/farmer" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

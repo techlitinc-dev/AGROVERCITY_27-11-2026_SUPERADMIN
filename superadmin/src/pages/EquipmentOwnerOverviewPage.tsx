@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import KpiStat from '../components/KpiStat';
-import PersonaFeatureGrid from '../components/PersonaFeatureGrid';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { equipmentOwnerApi, ApiClientError } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -41,8 +40,6 @@ export default function EquipmentOwnerOverviewPage() {
         <KpiStat label="Utilization" value={k ? `${fmtNum(k.utilizationPct)}%` : '—'} />
         <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} />
       </div>
-
-      <PersonaFeatureGrid personaKey="equipmentOwner" basePath="/personas/equipment-owner" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="card p-5">

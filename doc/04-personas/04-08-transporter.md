@@ -5,7 +5,7 @@
 
 ## Purpose
 
-Data-analyst module for the Transporter persona: 1 overview page + 7 persona-specific feature views (read + export; approve/suspend vehicles; only 13 of the 16 common hubs are visible — see exceptions below).
+Data-analyst module for the Transporter persona: 1 overview page + 7 persona-specific feature views (read + export; approve/suspend vehicles; only 12 of the 15 common hubs are visible — see exceptions below).
 
 ## Persona Overview
 
@@ -15,7 +15,7 @@ KPIs: total transporters · vehicles & drivers registered · trips (30d) · live
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: Bilty · Booking Requests · Load Board · Live Trips · My Connections · Trip P&L · Vehicles and Drivers
-- **COMMON FEATURES — EXCEPTIONS APPLY**: only 13 of the 16 hubs are visible for this persona. **My Diary, Ads & Promotions, and Ratings & Reviews are hidden in the user app for Transporter and must be hidden here too** (`superadmin_modules.md` §4.4.8). All other common hubs open pre-filtered to Transporter.
+- **COMMON FEATURES — EXCEPTIONS APPLY**: only 12 of the 15 hubs are visible for this persona. **My Diary, Ads & Promotions, and Ratings & Reviews are hidden in the user app for Transporter and must be hidden here too** (`superadmin_modules.md` §4.4.8). All other common hubs open pre-filtered to Transporter.
 
 ## Feature views
 
@@ -61,7 +61,7 @@ KPIs: total transporters · vehicles & drivers registered · trips (30d) · live
 ## Acceptance criteria
 
 - [ ] Dropdown partitions exactly as above; persona-specific items A–Z (7 items).
-- [ ] Common-features partition shows exactly 13 hubs — My Diary, Ads & Promotions, Ratings & Reviews are absent.
+- [ ] Common-features partition shows exactly 12 hubs — My Diary, Ads & Promotions, Ratings & Reviews are absent.
 - [ ] All 7 views use the shared template, pre-filtered to Transporter.
 - [ ] Vehicle approve/suspend is audited with a mandatory reason; everything else read + export.
 - [ ] Each view exports CSV/JSON (audited).

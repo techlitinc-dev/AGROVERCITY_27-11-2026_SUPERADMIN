@@ -379,13 +379,14 @@ def test_user_activities_proxy(client):
     assert body["total"] >= 10
     types = {a["eventType"] for a in acts}
     assert {
-        "LOGIN_SUCCESS", "CROP_REGISTERED", "LOT_CREATED",
+        "LOGIN_SUCCESS", "CROP_REGISTERED", "CROP_DELETED", "LOT_CREATED",
         "VEHICLE_BOOKING", "EQUIPMENT_BOOKING", "CROP_SCAN", "DIARY_ENTRY",
     } <= types
     # Newest first, with human-readable summaries, and never another user's rows
     stamps = [a["timestamp"] for a in acts]
     assert stamps == sorted(stamps, reverse=True)
     assert any(a["eventType"] == "CROP_REGISTERED" and "Wheat" in a["summary"] for a in acts)
+    assert any(a["eventType"] == "CROP_DELETED" and "Bajra" in a["summary"] and "farmer" in a["summary"] for a in acts)
     assert not any("cc-4" in a["id"] for a in acts)  # u-2's crop excluded
 
     page1 = client.get("/api/users/u-1/activities?page=1&limit=5", headers=AUTH).json()

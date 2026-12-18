@@ -260,30 +260,120 @@ async def trip_pnl(request: Request, sign: str = "", page: int = 1, pageSize: in
     }
 
 
+def _owner_user(row: dict, id_key: str, name_key: str, phone_key: str) -> dict:
+    return {
+        "id": str(row.get(id_key) or ""),
+        "name": str(row.get(name_key) or ""),
+        "phone": str(row.get(phone_key) or ""),
+        "persona": "transporter",
+    }
+
+
+def _permit_label(row: dict) -> str:
+    ptype = str(row.get("permitType") or "").strip()
+    expiry = _fmt_date_short(row.get("permitExpiry"))
+    if ptype and expiry:
+        return f"{ptype} · exp {expiry}"
+    return ptype or (f"Exp {expiry}" if expiry else "")
+
+
+def _pricing_label(row: dict) -> str:
+    base = row.get("baseFare")
+    per_km = row.get("perKmRate")
+    parts = []
+    if isinstance(base, (int, float)) and base > 0:
+        parts.append(f"₹{base:g} base")
+    if isinstance(per_km, (int, float)) and per_km > 0:
+        parts.append(f"₹{per_km:g}/km")
+    return " + ".join(parts)
+
+
+def _fmt_date_short(value) -> str:
+    dt = _parse_dt(value)
+    return dt.strftime("%d/%m/%Y") if dt else ""
+
+
 @router.get("/vehicles-drivers")
-async def vehicles_drivers(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def vehicles_drivers(
+    request: Request,
+    status: str = "",
+    vehicleType: str = "",
+    availability: str = "",
+    page: int = 1,
+    pageSize: int = 50,
+):
     client = get_http(request)
     headers = pass_through_headers(request)
     vehicles_payload = await _get(client, headers, "/v1/admin/transport/vehicles", status=status, page=page, pageSize=min(pageSize, 100))
-    vehicles = _rows(vehicles_payload)
     drivers_payload = await _get(client, headers, "/v1/admin/transport/drivers", page=page, pageSize=min(pageSize, 100))
-    drivers = _rows(drivers_payload)
     wide_v = _rows(await _get(client, headers, "/v1/admin/transport/vehicles", page=1, pageSize=100))
     wide_d = _rows(await _get(client, headers, "/v1/admin/transport/drivers", page=1, pageSize=100))
-    verified = sum(1 for v in wide_v if v.get("docStatus") == "verified")
+
+    def _enrich_vehicle(v: dict) -> dict:
+        return {
+            **v,
+            "vehicleNo": v.get("vehicleNo") or v.get("registrationNo") or "",
+            "type": v.get("type") or v.get("vehicleType") or "",
+            "permitLabel": _permit_label(v),
+            "pricingLabel": _pricing_label(v),
+            "docStatus": v.get("docStatus") or "pending",
+            "_user": _owner_user(v, "ownerId", "ownerName", "ownerPhone"),
+        }
+
+    def _enrich_driver(d: dict) -> dict:
+        vehicles_list = d.get("assignedVehicles") or []
+        return {
+            **d,
+            "licenceNo": d.get("licenceNo") or "",
+            "assignedVehiclesLabel": ", ".join(
+                f"{v.get('registrationNo')}" + (f" ({v.get('vehicleType')})" if v.get("vehicleType") else "")
+                for v in vehicles_list if isinstance(v, dict)
+            ),
+            "source": d.get("source") or "team",
+            "_user": _owner_user(d, "fleetOwnerId", "transporterName", "transporterPhone"),
+        }
+
+    all_vehicles = [_enrich_vehicle(v) for v in wide_v]
+    all_drivers = [_enrich_driver(d) for d in wide_d]
+    vehicles = [_enrich_vehicle(v) for v in _rows(vehicles_payload)]
+    drivers = [_enrich_driver(d) for d in _rows(drivers_payload)]
+
+    if vehicleType:
+        needle = vehicleType.lower()
+        vehicles = [v for v in vehicles if needle in str(v.get("type") or "").lower()]
+        all_vehicles = [v for v in all_vehicles if needle in str(v.get("type") or "").lower()]
+    if availability == "available":
+        vehicles = [v for v in vehicles if v.get("availableNow") is True]
+    elif availability == "unavailable":
+        vehicles = [v for v in vehicles if not v.get("availableNow")]
+    elif availability == "suspended":
+        vehicles = [v for v in vehicles if str(v.get("docStatus") or "").lower() == "suspended" or v.get("active") is False]
+        drivers = [d for d in drivers if str(d.get("status") or "").lower() in ("suspended", "inactive") or d.get("active") is False]
+
+    type_counts: dict[str, int] = {}
+    for v in all_vehicles:
+        t = str(v.get("type") or "").strip()
+        if t:
+            type_counts[t] = type_counts.get(t, 0) + 1
+
+    verified = sum(
+        1 for v in all_vehicles
+        if v.get("docStatus") == "verified" and (v.get("assignedDriverName") or v.get("driverPhone"))
+    )
     return {
         "kpis": {
-            "vehicles": len(wide_v),
-            "drivers": len(wide_d),
+            "vehicles": len(all_vehicles),
+            "drivers": len(all_drivers),
             "verifiedPairs": verified,
-            "pendingApproval": sum(1 for v in wide_v if v.get("docStatus") not in ("verified", "suspended", "rejected")),
+            "pendingApproval": sum(1 for v in all_vehicles if v.get("docStatus") not in ("verified", "suspended", "rejected")),
         },
         "rows": vehicles,
-        "total": vehicles_payload.get("total", len(vehicles)),
+        "total": len(vehicles) if (vehicleType or availability) else vehicles_payload.get("total", len(vehicles)),
         "page": page,
         "pageSize": pageSize,
+        "vehicleTypeOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(type_counts.items())],
         "tabsData": {
-            "vehicles": {"rows": vehicles, "total": vehicles_payload.get("total", len(vehicles))},
-            "drivers": {"rows": drivers, "total": drivers_payload.get("total", len(drivers))},
+            "vehicles": {"rows": vehicles, "total": len(vehicles) if (vehicleType or availability) else vehicles_payload.get("total", len(vehicles))},
+            "drivers": {"rows": drivers, "total": len(drivers) if availability == "suspended" else drivers_payload.get("total", len(drivers))},
         },
     }

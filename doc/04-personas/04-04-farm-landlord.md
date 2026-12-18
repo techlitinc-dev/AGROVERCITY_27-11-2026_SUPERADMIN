@@ -15,7 +15,7 @@ KPIs: total landlords · land requests posted (30d) · requirement requests rece
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: My Connections · Post Land Request · Requirement Requests
-- **COMMON FEATURES**: 16 hubs pre-filtered to Farm Landlord.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Farm Landlord.
 
 ## Feature views
 

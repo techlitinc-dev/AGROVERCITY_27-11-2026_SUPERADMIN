@@ -15,7 +15,7 @@ KPIs: total farmers · KYC-verified % · active this week · crops registered ·
 
 **Persona dropdown menu** (two partitions):
 - **PERSONA-SPECIFIC FEATURES**: AI Crop Plan · AI Doctor · Book Vehicle · Mandi Prices · My Connections · My Crops · My Produce · Rent Land · Rent Machinery · Vyapari Requirements
-- **COMMON FEATURES**: 16 hubs pre-filtered to Farmer.
+- **COMMON FEATURES**: 15 hubs pre-filtered to Farmer.
 
 ## Feature views
 
