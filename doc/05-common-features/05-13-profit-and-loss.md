@@ -21,7 +21,9 @@ Two tabs:
 
 ## Filters
 
-**Persona filter (mandatory, 9 in-scope, multi)** · type · category · period · amount range · search user.
+**Persona filter (mandatory, 9 in-scope, multi)** · type · period (month picker) · **from/to date range** · category · amount range · search user.
+
+> The date range filters the Entries table and the per-month Summaries tab (gateway-side); the five KPI cards stay fixed "last 30 days" windows regardless of the selected range.
 
 ## Detail drawer
 

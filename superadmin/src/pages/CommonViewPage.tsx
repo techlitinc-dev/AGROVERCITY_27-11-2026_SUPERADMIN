@@ -414,7 +414,9 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'personas', label: 'Personas', options: [] },
       { param: 'entry_type', label: 'Type', options: [{ value: 'income', label: 'Income' }, { value: 'expense', label: 'Expense' }] },
-      { param: 'period', label: 'Period (YYYY-MM)', options: [] },
+      { param: 'period', label: 'Period', type: 'month', options: [] },
+      { param: 'date_from', label: 'From', type: 'date', options: [] },
+      { param: 'date_to', label: 'To', type: 'date', options: [] },
     ],
     tabs: [
       {

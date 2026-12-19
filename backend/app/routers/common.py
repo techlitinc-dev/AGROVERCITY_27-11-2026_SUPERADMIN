@@ -1007,6 +1007,8 @@ async def profit_loss(
     personas: str = "",
     entry_type: str = "",
     period: str = "",
+    date_from: str = "",
+    date_to: str = "",
     page: int = 1,
     pageSize: int = 50,
 ):
@@ -1019,11 +1021,39 @@ async def profit_loss(
     entries = _filter_persona(entries, keys, uid_map)
     if entry_type in ("income", "expense"):
         entries = [r for r in entries if str(r.get("type", "")).lower() == entry_type]
+
+    # KPI cards are fixed "last 30 days" windows — computed on the
+    # persona/type-scoped set, BEFORE the period/date filters, so the
+    # headline numbers stay stable when any date filter is selected.
+    last_30d = [r for r in entries if _in_last_days(r.get("date") or r.get("createdAt"), 30)]
+    income_30d = sum(float(r.get("amount") or 0) for r in last_30d if str(r.get("type", "")).lower() == "income")
+    expense_30d = sum(float(r.get("amount") or 0) for r in last_30d if str(r.get("type", "")).lower() == "expense")
+    per_user: dict[str, float] = {}
+    for r in last_30d:
+        amt = float(r.get("amount") or 0)
+        signed = amt if str(r.get("type", "")).lower() == "income" else -amt
+        per_user[str(r.get("userId") or "")] = per_user.get(str(r.get("userId") or ""), 0.0) + signed
+    profitable = sum(1 for v in per_user.values() if v > 0)
+    kpis = {
+        "entries30d": len(last_30d),
+        "income30d": round(income_30d, 0),
+        "expense30d": round(expense_30d, 0),
+        "net30d": round(income_30d - expense_30d, 0),
+        "profitableUsersPct": round(profitable / len(per_user) * 100) if per_user else 0,
+    }
+
     if period:
         entries = [r for r in entries if str(r.get("date", "")).startswith(period)]
     entries.sort(key=lambda r: r.get("date") or r.get("createdAt", ""), reverse=True)
 
-    # Summaries tab: per user per month.
+    # Date-range filter: the entries table AND the summaries tab respect it.
+    if date_from or date_to:
+        entries = [
+            r for r in entries
+            if _day_in_range(r.get("date") or r.get("createdAt"), date_from, date_to)
+        ]
+
+    # Summaries tab: per user per month (over the date-ranged set).
     summaries: dict[tuple, dict] = {}
     for r in entries:
         month = str(r.get("date", ""))[:7] or "—"
@@ -1045,23 +1075,8 @@ async def profit_loss(
         s["net"] = round(s["income"] - s["expense"], 2)
     summary_rows.sort(key=lambda s: (s["period"], s["userName"]), reverse=True)
 
-    last_30d = [r for r in entries if _in_last_days(r.get("date") or r.get("createdAt"), 30)]
-    income_30d = sum(float(r.get("amount") or 0) for r in last_30d if str(r.get("type", "")).lower() == "income")
-    expense_30d = sum(float(r.get("amount") or 0) for r in last_30d if str(r.get("type", "")).lower() == "expense")
-    per_user: dict[str, float] = {}
-    for r in last_30d:
-        amt = float(r.get("amount") or 0)
-        signed = amt if str(r.get("type", "")).lower() == "income" else -amt
-        per_user[str(r.get("userId") or "")] = per_user.get(str(r.get("userId") or ""), 0.0) + signed
-    profitable = sum(1 for v in per_user.values() if v > 0)
     return {
-        "kpis": {
-            "entries30d": len(last_30d),
-            "income30d": round(income_30d, 0),
-            "expense30d": round(expense_30d, 0),
-            "net30d": round(income_30d - expense_30d, 0),
-            "profitableUsersPct": round(profitable / len(per_user) * 100) if per_user else 0,
-        },
+        "kpis": kpis,
         "rows": entries[:pageSize],
         "total": len(entries),
         "page": page,
@@ -1071,6 +1086,19 @@ async def profit_loss(
             "summaries": {"rows": summary_rows, "total": len(summary_rows)},
         },
     }
+
+
+def _day_in_range(value, date_from: str, date_to: str) -> bool:
+    """Inclusive YYYY-MM-DD range test on a row date (rows without a date
+    fall out of a ranged view — they cannot be placed on the timeline)."""
+    day = str(value or "")[:10]
+    if not day:
+        return False
+    if date_from and day < date_from[:10]:
+        return False
+    if date_to and day > date_to[:10]:
+        return False
+    return True
 
 
 @router.get("/ratings-reviews")

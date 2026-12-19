@@ -272,7 +272,7 @@ export interface FilterDef {
   options: { value: string; label: string }[];
 }
 
-const ROW_DATE_KEYS = ['updatedAt', 'createdAt', 'sownOn', 'date', 'respondedAt', 'harvestDate', 'plannedDate', 'month', 'at'];
+const ROW_DATE_KEYS = ['updatedAt', 'createdAt', 'sownOn', 'date', 'respondedAt', 'harvestDate', 'plannedDate', 'month', 'period', 'at'];
 
 function rowDay(row: Row): string {
   for (const k of ROW_DATE_KEYS) {
@@ -288,8 +288,10 @@ export function matchesFilterInputs(row: Row, filters: Record<string, string>): 
   if (from || to) {
     const day = rowDay(row);
     if (!day) return false;
-    if (from && day < from) return false;
-    if (to && day > to) return false;
+    // Compare at the row's granularity: monthly summary rows carry YYYY-MM,
+    // so a YYYY-MM-DD bound is truncated instead of hiding the whole month.
+    if (from && day < from.slice(0, day.length)) return false;
+    if (to && day > to.slice(0, day.length)) return false;
   }
   if (filters.month && String(row.month ?? '') !== filters.month) return false;
   const customerNeedle = (filters.customer ?? '').trim().toLowerCase();
