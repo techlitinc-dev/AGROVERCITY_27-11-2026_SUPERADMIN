@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+import hashlib
 
 import asyncio
 import os
@@ -20,6 +22,7 @@ from app.routers import farmer as farmer_router
 from app.routers import gurukul_instructor as gurukul_instructor_router
 from app.routers import market as market_router
 from app.routers import milk_vendor as milk_vendor_router
+from app.routers import notifications as notifications_router
 from app.routers import transporter as transporter_router
 from app.routers import women_hub as women_hub_router
 from app.routers import operations as operations_router
@@ -54,6 +57,31 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Agrovercity Superadmin Gateway", version="0.1.0", lifespan=lifespan)
 
+    @app.get("/api/version")
+    async def app_version():
+        """Build identity of the served SPA. The open client polls this to
+        detect a fresh deployment and offer a reload instead of silently
+        running stale code and stale data."""
+        try:
+            content = SPA_INDEX.read_bytes()
+        except OSError:
+            return JSONResponse(
+                status_code=503,
+                content={"error": {"code": "REBUILDING", "message": "application is being updated"}},
+            )
+        newest = 0.0
+        assets_dir = SPA_DIST / "assets"
+        if assets_dir.is_dir():
+            for entry in assets_dir.iterdir():
+                try:
+                    newest = max(newest, entry.stat().st_mtime)
+                except OSError:
+                    continue
+        return {
+            "version": hashlib.sha256(content).hexdigest()[:12],
+            "builtAt": datetime.fromtimestamp(newest, timezone.utc).isoformat() if newest else None,
+        }
+
     @app.exception_handler(RequestValidationError)
     async def request_validation_handler(request: Request, exc: RequestValidationError):
         """Same error envelope as the upstream API so the UI can show per-field
@@ -83,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(operations_router.router)
     app.include_router(common_router.router)
     app.include_router(chat_logs_router.router)
+    app.include_router(notifications_router.router)
     app.include_router(vyapari_router.router)
     app.include_router(equipment_owner_router.router)
     app.include_router(farm_landlord_router.router)

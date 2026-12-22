@@ -74,8 +74,9 @@ export const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'course-builder': {
     title: 'Course Builder',
-    description: 'Courses — add, edit, approve/reject, suspend and delete (reasons mandatory, audited).',
+    description: 'Courses — add, edit, approve/reject, suspend and delete (reasons mandatory, audited). Click a course to see its full details, enrolled users and certificate state.',
     opsFeature: 'gurukul_courses',
+    courseDetail: true,
     kpis: [
       { key: 'total', label: 'Courses total' },
       { key: 'published', label: 'Published' },

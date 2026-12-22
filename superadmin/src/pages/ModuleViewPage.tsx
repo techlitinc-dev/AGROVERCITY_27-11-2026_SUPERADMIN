@@ -5,7 +5,7 @@ import ExportMenu, { type ExportPayload, type PdfPayload } from '../components/E
 import KpiStat from '../components/KpiStat';
 import PersonaToolbar from '../components/PersonaToolbar';
 import { ApiClientError, type OpsFeature, type VyapariViewData } from '../lib/api';
-import { OpsActionModal, rowId, useOpsCatalog } from './OpsFeaturePage';
+import { OpsActionModal, rowId, RowActionsMenu, useOpsCatalog } from './OpsFeaturePage';
 import { PERSONAS, personaKeyFromRoute } from '../lib/personas';
 import { useAuth } from '../context/AuthContext';
 
@@ -13,12 +13,16 @@ export interface ModuleViewColumn {
   key: string;
   label: string;
   kind: string; // text | date | money | num | badge | diag | route
+  /** Optional secondary values rendered small beneath the primary value. */
+  subKeys?: string[];
 }
 
 export interface ModuleViewConfig {
   title: string;
   description: string;
   opsFeature?: string; // mutations (audited) via the operations engine
+  /** Course rows open the structured course drill-down drawer instead of the generic record drawer. */
+  courseDetail?: boolean;
   /** Show an "Add scheme" button + audited create form (government schemes). */
   addSchemeForm?: boolean;
   /** Show an "Add news" button + audited publish form (agriculture news). */
@@ -31,7 +35,7 @@ export interface ModuleViewConfig {
   /** Map a filter param to a response field holding dynamic {value,label} options (e.g. analysisTypes). */
   dynamicFilterOptions?: Record<string, string>;
   /** Optional second table fed from `tabsData` in the response (e.g. Batches & Questions). */
-  tabs?: { key: string; label: string; columns: ModuleViewColumn[]; actions?: boolean; opsFeature?: string }[];
+  tabs?: { key: string; label: string; columns: ModuleViewColumn[]; actions?: boolean; opsFeature?: string; courseDetail?: boolean; certificateDetail?: boolean; emptyHint?: string }[];
   /** Auto-refresh interval (ms) — used by live views like Today's Schedule. */
   liveMs?: number;
   /** Minimum table width in px for wide detail tables. */
@@ -54,6 +58,8 @@ interface ModuleViewPageProps {
 }
 
 import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
+import CourseDetailDrawer from '../components/CourseDetailDrawer';
+import CertificateDetailDrawer from '../components/CertificateDetailDrawer';
 import SchemeFormModal from '../components/SchemeFormModal';
 import NewsFormModal from '../components/NewsFormModal';
 import AiUserReportModal from '../components/AiUserReportModal';
@@ -96,6 +102,8 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [detailRow, setDetailRow] = useState<Row | null>(null);
+  const [courseRow, setCourseRow] = useState<Row | null>(null);
+  const [certRow, setCertRow] = useState<Row | null>(null);
 
   const load = useCallback(async (silent = false) => {
     if (!config) return;
@@ -120,6 +128,8 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     setPage(1);
     setActiveTab(config?.tabs?.[0]?.key ?? '');
     setDetailRow(null);
+    setCourseRow(null);
+    setCertRow(null);
     // Honour deep links: ?personas=a,b pre-selects those personas.
     const qp = new URLSearchParams(window.location.search).get('personas');
     setPersonaSel(qp ? new Set(qp.split(',').filter(Boolean)) : new Set(PERSONAS.map((p) => p.key)));
@@ -201,8 +211,30 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const activeOpsFeature = (tab?.opsFeature ? features?.find((f) => f.key === tab.opsFeature) : undefined) ?? opsFeature;
   const showRowActions = Boolean(activeOpsFeature?.actions.some((a) => !a.creates) && (!tab || tab.actions === true || Boolean(tab.opsFeature)));
   const activeFields = tab?.columns ?? config.columns;
+  // Course rows drill down to their enrolled users + certificate state;
+  // certificate rows drill down to the recipient's details + certificate state.
+  const openDetail = (r: Row) => {
+    if (tab?.certificateDetail) setCertRow(r);
+    else if (tab?.courseDetail || (!tab && config.courseDetail)) setCourseRow(r);
+    else setDetailRow(r);
+  };
   const columns: Column<Row>[] = [
-    ...activeFields.map((c) => ({ key: c.key, label: c.label, sortable: true, render: (r: Row) => cell(r, c.key, c.kind) })),
+    ...activeFields.map((c) => ({
+      key: c.key,
+      label: c.label,
+      sortable: true,
+      render: (r: Row) => {
+        const base = cell(r, c.key, c.kind);
+        if (!c.subKeys?.length) return base;
+        const sub = c.subKeys.map((k) => s(r[k])).filter(Boolean).join(' · ');
+        return (
+          <div className="min-w-0">
+            <div>{base}</div>
+            {sub && <p className="mt-0.5 truncate text-[11px] text-slate-500">{sub}</p>}
+          </div>
+        );
+      },
+    })),
     ...(showRowActions && activeOpsFeature
       ? [{
           key: '__actions',
@@ -212,22 +244,10 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
               return <span className="text-[11px] text-slate-400" title={r.editable === false ? 'Edit from the Vehicles tab' : undefined}>—</span>;
             }
             return (
-              <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
-                {activeOpsFeature.actions
-                  .filter((a) => !a.creates)
-                  .map((a) => (
-                    <button
-                      key={a.key}
-                      type="button"
-                      onClick={() => setPending({ actionKey: a.key, target: r })}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                        a.tone === 'danger' ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      }`}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-              </div>
+              <RowActionsMenu
+                actions={activeOpsFeature.actions.filter((a) => !a.creates)}
+                onSelect={(a) => setPending({ actionKey: a.key, target: r })}
+              />
             );
           },
         } as Column<Row>]
@@ -238,7 +258,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
       render: (r: Row) => (
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); setDetailRow(r); }}
+          onClick={(e) => { e.stopPropagation(); openDetail(r); }}
           className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-emerald-100 hover:text-emerald-800"
         >
           View
@@ -431,7 +451,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             <button
               key={t.key}
               type="button"
-              onClick={() => { setActiveTab(t.key); setPage(1); }}
+              onClick={() => { setActiveTab(t.key); setPage(1); setSearch(''); }}
               className={`rounded-t-xl px-4 py-2 text-xs font-bold transition ${
                 activeTab === t.key ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:bg-slate-50'
               }`}
@@ -449,10 +469,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
           rowKey={(r) => (opsFeature && rowId(r, opsFeature)) || JSON.stringify(r).slice(0, 48)}
           loading={loading}
           error={error}
+          empty={tab?.emptyHint}
           sortKey={sortKey}
           sortOrder={sortOrder}
           onSort={onSort}
-          onRowClick={(r) => setDetailRow(r)}
+          onRowClick={openDetail}
           minWidth={config.minWidth}
         />
         {totalPages > 1 && (
@@ -473,6 +494,16 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
         fields={activeFields}
         subtitle={config.title}
         onClose={() => setDetailRow(null)}
+      />
+
+      <CourseDetailDrawer
+        course={courseRow}
+        onClose={() => setCourseRow(null)}
+      />
+
+      <CertificateDetailDrawer
+        cert={certRow}
+        onClose={() => setCertRow(null)}
       />
 
       {pending && pendingAction && activeOpsFeature && (

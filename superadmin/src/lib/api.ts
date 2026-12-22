@@ -587,6 +587,18 @@ export const opsApi = {
     return request<OpsRows>('GET', `/api/operations/${encodeURIComponent(feature)}/rows${suffix}`);
   },
 
+  courseDetail: (courseId: string) =>
+    request<CourseDetail>(
+      'GET',
+      `/api/operations/gurukul/course-detail?courseId=${encodeURIComponent(courseId)}`,
+    ),
+
+  certificateView: (certificateId: string) =>
+    request<CertificateViewPayload>(
+      'GET',
+      `/api/operations/gurukul/certificate-view?certificateId=${encodeURIComponent(certificateId)}`,
+    ),
+
   act: (
     feature: string,
     action: string,
@@ -594,6 +606,51 @@ export const opsApi = {
   ) =>
     request<unknown>('POST', `/api/operations/${encodeURIComponent(feature)}/${encodeURIComponent(action)}`, { json: payload }),
 };
+
+/* Per-course drill-down (Gurukul Courses tab): enrolled users + certificate state. */
+
+export interface CourseDetailUser {
+  enrollmentId: string;
+  userId: string;
+  learnerName: string;
+  accountName: string;
+  phone: string;
+  village: string;
+  district: string;
+  state: string;
+  enrolledAt: string;
+  progressPercent: number;
+  learningStatus: string;
+  isCompleted: boolean;
+  completedAt: string;
+  certificateStatus: string; // none | awaiting_instructor | pending_admin | approved | rejected
+  certificateId: string;
+  certificateRequestedAt: string;
+  certificateIssuedAt: string;
+  certificateRejection?: { reason?: string } | null;
+}
+
+export interface CourseDetail {
+  course: Record<string, unknown>;
+  summary: Record<string, number>;
+  users: CourseDetailUser[];
+}
+
+/* Certificate payload exactly as issued to the learner (public upstream download). */
+export interface CertificateViewPayload {
+  certificateId: string;
+  recipientName: string;
+  courseTitle: string;
+  instructorName: string;
+  issuedAt: string;
+  institution: string;
+  platform: string;
+  certificateTitle: string;
+  fingerprintSha256: string;
+  verificationUrl: string;
+  qrPayload: string;
+  note?: string;
+}
 
 /* --- Module 04.02: Agri Vyapari — rows + KPIs from the gateway --- */
 
@@ -1007,4 +1064,32 @@ export const auditApi = {
     const qs = new URLSearchParams({ format, reason, ...params });
     return `/api/audit/export?${qs.toString()}`;
   },
+};
+
+/* --- Persona activity notifications (superadmin alert bell + popups) --- */
+
+export interface ActivityEvent {
+  id: string;
+  ts: string;
+  persona: string;
+  personaLabel: string;
+  kind: string;
+  actorId: string;
+  actorName: string;
+  title: string;
+  detail: string;
+  status: string;
+  link: string;
+  needsAction: boolean;
+}
+
+export interface ActivityFeedResponse {
+  data: ActivityEvent[];
+  total: number;
+  serverTime: string;
+}
+
+export const notificationsApi = {
+  activity: (limit = 80) =>
+    request<ActivityFeedResponse>('GET', `/api/notifications/activity?limit=${limit}`),
 };

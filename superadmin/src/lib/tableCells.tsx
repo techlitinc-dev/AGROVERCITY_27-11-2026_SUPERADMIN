@@ -23,7 +23,7 @@ export const badge = (text: string) => {
   const t = text.toLowerCase();
   const tone = ['open', 'active', 'approved', 'accepted', 'completed', 'delivered', 'leased', 'verified', 'live', 'growing', 'true', 'matched', 'a', 'paid', 'shared', 'published', 'responded', 'acknowledged', 'fulfilled'].includes(t)
     ? 'bg-emerald-100 text-emerald-800'
-    : ['pending', 'pending_review', 'paused', 'requested', 'contacted', 'draft', 'suspended', 'b', 'shared_pending', 'applicationsreceived'].includes(t)
+    : ['pending', 'pending_review', 'pending_admin', 'awaiting_instructor', 'paused', 'requested', 'contacted', 'draft', 'suspended', 'b', 'shared_pending', 'applicationsreceived'].includes(t)
       ? 'bg-harvest-100 text-harvest-800'
       : ['rejected', 'declined', 'cancelled', 'expired', 'false', 'harvested', 'deleted', 'withdrawn', 'taken_down', 'overdue', 'disputed'].includes(t)
         ? 'bg-red-100 text-red-700'
@@ -35,6 +35,7 @@ export function cell(row: Row, key: string, kind: string): ReactNode {
   const v = row[key];
   if (kind === 'date') return <span className="text-slate-500">{fmtDate(v)}</span>;
   if (kind === 'datetime') return <span className="whitespace-nowrap text-slate-600">{fmtDateTime(v)}</span>;
+  if (kind === 'code') return <span className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">{s(v) || '—'}</span>;
   if (kind === 'matches') {
     const n = Number(v ?? 0);
     return (

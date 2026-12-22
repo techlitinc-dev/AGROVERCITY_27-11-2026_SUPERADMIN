@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import NotificationBell from './NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { personaKeyFromRoute, personaRoute } from '../lib/personas';
 
@@ -36,29 +37,40 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarPref);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
 
-  // Auto-reload when the continuous builder deploys a new bundle: the shell is
-  // served no-store, so its asset hash is always the live one — a changed hash
-  // means this tab is stale and should refresh itself.
+  // New-build detection: poll the gateway's build identity. When a fresh
+  // deployment lands, offer a reload instead of silently running stale code
+  // and stale data (a banner, so an admin mid-edit is never interrupted).
   useEffect(() => {
-    const currentSrc = document.querySelector('script[type="module"]')?.getAttribute('src') ?? '';
-    const timer = setInterval(() => {
-      if (window.location.pathname === '/login') return; // never interrupt sign-in
-      const focused = document.activeElement;
-      if (focused && ['INPUT', 'TEXTAREA', 'SELECT'].includes(focused.tagName)) return; // don't mid-edit
-      void fetch('/', { cache: 'no-store' })
-        .then((r) => r.text())
-        .then((html) => {
-          const match = /src="\/assets\/(index-[^"]+\.js)"/.exec(html);
-          if (match && currentSrc && !currentSrc.includes(match[1])) {
-            window.location.reload();
-          }
-        })
-        .catch(() => {
-          /* offline or transient error — check again next tick */
-        });
-    }, 45_000);
-    return () => clearInterval(timer);
+    let current: string | null = null;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return; // rebuilding window — try again next tick
+        const data = (await res.json()) as { version?: string };
+        if (!data.version) return;
+        if (current === null) {
+          current = data.version;
+          return;
+        }
+        if (data.version !== current && !cancelled) setUpdateAvailable(true);
+      } catch {
+        /* offline or transient — check again next tick */
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   const toggleSidebar = () => {
@@ -102,6 +114,7 @@ export default function AppLayout() {
           </NavLink>
 
           <div className="ml-auto flex items-center gap-3">
+            <NotificationBell />
             <button type="button" onClick={() => void onLogout()} className="btn-ghost !py-1.5">
               Logout
             </button>
@@ -122,6 +135,25 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      {updateAvailable && (
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-emerald-300 bg-emerald-50 px-4 py-2.5 shadow-2xl animate-fade-in" role="status">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-emerald-900">
+              A new version of the admin panel is available — refresh to see the latest data and features.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setUpdateAvailable(false)} className="btn-ghost !py-1 text-xs">
+                Later
+              </button>
+              <button type="button" onClick={() => window.location.reload()} className="btn-primary !py-1 text-xs">
+                Refresh now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

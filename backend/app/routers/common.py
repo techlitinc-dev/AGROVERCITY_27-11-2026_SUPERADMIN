@@ -684,6 +684,7 @@ async def courses_common(
     personas: str = "",
     category: str = "",
     status: str = "",
+    course: str = "",
     page: int = 1,
     pageSize: int = 50,
 ):
@@ -695,7 +696,7 @@ async def courses_common(
     if category:
         courses = [c for c in courses if category.lower() in str(c.get("category", "")).lower()]
     enrollments_payload = await _get(client, headers, "/v1/admin/gurukul/enrollments",
-                                     page=page, pageSize=min(pageSize, 100))
+                                     course=course, page=page, pageSize=min(pageSize, 100))
     enrollments = _rows(enrollments_payload)
     # Courses match on the instructor's persona, enrollments on the learner's.
     keys = _persona_keys(personas)
@@ -710,6 +711,40 @@ async def courses_common(
         _rows(await _get(client, headers, "/v1/admin/gurukul/courses", page=1, pageSize=100)),
         keys, uid_map,
     )
+    certificates = _filter_persona(
+        _rows(await _get(client, headers, "/v1/admin/gurukul/certificates", page=page, pageSize=min(pageSize, 100))),
+        keys, uid_map,
+    )
+
+    # Course picker (Enrollments tab filter): id → title options + row enrichment.
+    course_titles = {
+        str(c.get("id") or c.get("courseId") or ""): str(c.get("title") or "")
+        for c in wide_c
+    }
+    course_options = [
+        {"value": cid, "label": title or cid}
+        for cid, title in sorted(course_titles.items(), key=lambda kv: (kv[1] or kv[0]).lower())
+        if cid
+    ]
+    for e in enrollments:
+        e["courseTitle"] = course_titles.get(str(e.get("courseId") or ""), "")
+
+    if course:
+        # Narrow every tab to the picked course: exact id match or title contains.
+        needle = course.lower()
+        courses = [
+            c for c in courses
+            if needle in str(c.get("id", "")).lower() or needle in str(c.get("title", "")).lower()
+        ]
+        enrollments = [e for e in enrollments if needle in str(e.get("courseId", "")).lower()
+                       or needle in str(e.get("courseTitle", "")).lower()]
+        certificates = [
+            c for c in certificates
+            if needle in str(c.get("courseId", "")).lower()
+            or needle in str(c.get("courseTitle", "")).lower()
+        ]
+
+    pending_certs = sum(1 for c in certificates if c.get("certificateStatus") == "pending_admin")
 
     enrolled_30d = [e for e in wide_e if _in_last_days(e.get("createdAt") or e.get("enrolledAt"), 30)]
     completed_30d = [e for e in wide_e if e.get("isCompleted") and _in_last_days(e.get("completedAt"), 30)]
@@ -728,7 +763,9 @@ async def courses_common(
             "completions30d": len(completed_30d),
             "completionRate": round(len(completed_all) / len(wide_e) * 100) if wide_e else 0,
             "revenue30d": round(revenue_30d, 0),
+            "pendingCertificates": pending_certs,
         },
+        "courseOptions": course_options,
         "rows": courses,
         "total": courses_payload.get("total", len(courses)),
         "page": page,
@@ -736,6 +773,7 @@ async def courses_common(
         "tabsData": {
             "courses": {"rows": courses, "total": courses_payload.get("total", len(courses))},
             "enrollments": {"rows": enrollments, "total": enrollments_payload.get("total", len(enrollments))},
+            "certificates": {"rows": certificates, "total": len(certificates)},
         },
     }
 

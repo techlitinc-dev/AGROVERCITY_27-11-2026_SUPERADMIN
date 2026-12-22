@@ -220,14 +220,147 @@ def test_courses_common_kpis_and_tabs(client):
     assert k["completions30d"] == 1
     assert k["completionRate"] == 33
     assert k["revenue30d"] == 499
+    assert k["pendingCertificates"] == 1
     tabs = body["tabsData"]
-    assert set(tabs.keys()) == {"courses", "enrollments"}
+    assert set(tabs.keys()) == {"courses", "enrollments", "certificates"}
     assert tabs["enrollments"]["rows"][0]["certificateId"] == "CERT-GS-GC1-ABC123"
+    assert tabs["certificates"]["rows"][0]["certificateStatus"] == "pending_admin"
+
+
+def test_gurukul_certificate_generate_action_and_certificate_view(client):
+    r = client.post(
+        "/api/operations/gurukul_certificates/generate",
+        json={"targetId": "u-1_gc-1", "fields": {"customNote": "Verified in person"}, "reason": "learner completed, instructor unreachable"},
+    )
+    assert r.status_code == 200
+    assert r.json()["certificateStatus"] == "pending_admin"
+    _m, path, headers, body = next(c for c in client.calls if c[0] == "POST" and "/gurukul/certificates/u-1_gc-1/generate" in c[1])
+    assert body["customNote"] == "Verified in person"
+    assert headers.get("x-audit-reason") == "learner completed, instructor unreachable"
+
+    view = client.get("/api/operations/gurukul/certificate-view?certificateId=CERT-GS-GC1-ABC123", headers=AUTH)
+    assert view.status_code == 200
+    payload = view.json()
+    assert payload["recipientName"] == "Ram Singh"
+    assert payload["certificateId"] == "CERT-GS-GC1-ABC123"
+    assert payload["verificationUrl"].endswith("CERT-GS-GC1-ABC123")
+
+    # Unverified certificate relays the upstream 403; missing param -> 422.
+    blocked = client.get("/api/operations/gurukul/certificate-view?certificateId=CERT-PENDING", headers=AUTH)
+    assert blocked.status_code == 403
+    blank = client.get("/api/operations/gurukul/certificate-view", headers=AUTH)
+    assert blank.status_code == 422
+
+
+def test_courses_enrollments_tab_enriches_learner_and_course(client):
+    r = client.get("/api/common/courses", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    enrollments = body["tabsData"]["enrollments"]["rows"]
+    by_id = {e["id"]: e for e in enrollments}
+    assert by_id["enr-1"]["courseTitle"] == "Organic Farming 101"
+    assert by_id["enr-1"]["learnerPhone"] == "+919876543210"
+    assert by_id["enr-2"]["courseTitle"] == "Soil Health Masterclass"
+    # dynamic options feed the Course filter dropdown
+    options = {o["value"]: o["label"] for o in body["courseOptions"]}
+    assert options["gc-1"] == "Organic Farming 101"
+    assert options["gc-3"] == "Draft Course"
+
+
+def test_courses_common_course_filter_narrows_all_tabs(client):
+    r = client.get("/api/common/courses?course=gc-1", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert [c["id"] for c in body["tabsData"]["courses"]["rows"]] == ["gc-1"]
+    assert {e["id"] for e in body["tabsData"]["enrollments"]["rows"]} == {"enr-1", "enr-3"}
+    assert all(e["courseTitle"] == "Organic Farming 101" for e in body["tabsData"]["enrollments"]["rows"])
+    assert [c["id"] for c in body["tabsData"]["certificates"]["rows"]] == ["u-1_gc-1"]
+    # title match works too
+    r2 = client.get("/api/common/courses?course=draft", headers=AUTH)
+    assert [c["id"] for c in r2.json()["tabsData"]["courses"]["rows"]] == ["gc-3"]
 
 
 def test_ops_registry_has_coins_and_enrollments():
     keys = {f.key for f in FEATURES_BY_KEY.values()}
-    assert {"coin_adjustments", "gurukul_enrollments"} <= keys
+    assert {"coin_adjustments", "gurukul_enrollments", "gurukul_certificates"} <= keys
+
+
+def test_gurukul_certificate_verify_edit_and_reject(client):
+    r = client.post(
+        "/api/operations/gurukul_certificates/verify",
+        json={
+            "targetId": "u-1_gc-1",
+            "fields": {"studentName": "Ramchandra Singh", "village": "Pimpalgaon"},
+            "reason": "KYC matched",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["certificateStatus"] == "approved"
+    _m, path, headers, body = next(c for c in client.calls if c[0] == "POST" and "/gurukul/certificates/u-1_gc-1/verify" in c[1])
+    assert body["studentName"] == "Ramchandra Singh"
+    assert body["village"] == "Pimpalgaon"
+    assert headers.get("x-audit-reason") == "KYC matched"
+
+    r2 = client.post(
+        "/api/operations/gurukul_certificates/edit",
+        json={"targetId": "u-1_gc-1", "fields": {"studentName": "Ram Singh"}, "reason": "fix typo"},
+    )
+    assert r2.status_code == 200
+    _m, path, headers, _b = next(c for c in client.calls if c[0] == "PUT" and "/gurukul/certificates/u-1_gc-1" in c[1])
+    assert headers.get("x-audit-reason") == "fix typo"
+
+    r3 = client.post(
+        "/api/operations/gurukul_certificates/reject",
+        json={"targetId": "u-1_gc-1", "reason": "name mismatch"},
+    )
+    assert r3.status_code == 200
+    _m, path, headers, body = next(c for c in client.calls if c[0] == "POST" and "/gurukul/certificates/u-1_gc-1/reject" in c[1])
+    assert body["reason"] == "name mismatch"
+    assert headers.get("x-audit-reason") == "name mismatch"
+
+
+def test_gurukul_course_detail_merges_enrollments_and_certificates(client):
+    r = client.get("/api/operations/gurukul/course-detail?courseId=gc-1", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["course"]["title"] == "Organic Farming 101"
+
+    summary = body["summary"]
+    assert summary["enrolled"] == 2          # enr-1 + enr-3 (mock returns all; gateway filters by course)
+    assert summary["completed"] == 1
+    assert summary["inProgress"] == 1
+    assert summary["pendingVerification"] == 1
+    assert summary["noCertificate"] == 1
+
+    users = {u["enrollmentId"]: u for u in body["users"]}
+    assert set(users.keys()) == {"enr-1", "enr-3"}
+    done = users["enr-1"]
+    assert done["learnerName"] == "Ram Singh"
+    assert done["certificateStatus"] == "pending_admin"
+    assert done["certificateId"] == "CERT-GS-GC1-ABC123"
+    assert done["certificateRequestedAt"] == "2026-11-27T06:00:00+00:00"
+    started = users["enr-3"]
+    assert started["certificateStatus"] == "none"
+    assert started["certificateId"] == ""
+    # fan-out hit all three upstream views
+    paths = [c[1] for c in client.calls if c[0] == "GET"]
+    assert "/v1/admin/gurukul/courses" in paths
+    assert "/v1/admin/gurukul/enrollments" in paths
+    assert "/v1/admin/gurukul/certificates" in paths
+
+
+def test_gurukul_course_detail_empty_and_errors(client):
+    r = client.get("/api/operations/gurukul/course-detail?courseId=gc-3", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["users"] == []
+    assert body["summary"]["enrolled"] == 0
+
+    missing = client.get("/api/operations/gurukul/course-detail?courseId=nope", headers=AUTH)
+    assert missing.status_code == 404
+
+    blank = client.get("/api/operations/gurukul/course-detail", headers=AUTH)
+    assert blank.status_code == 422
 
 
 def test_government_schemes_kpis_and_tabs(client):

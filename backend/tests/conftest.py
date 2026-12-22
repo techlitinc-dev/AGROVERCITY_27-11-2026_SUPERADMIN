@@ -80,6 +80,30 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
     if path.startswith("/v1/auth/sessions/") and request.method == "DELETE":
         return ok({"ok": True})
 
+    if path == "/v1/admin/activity/feed" and request.method == "GET":
+        if auth != "Bearer at-1":
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "missing or invalid token", "fieldErrors": {}}})
+        return ok({
+            "data": [
+                {
+                    "id": "produce_posted:lot_1",
+                    "ts": NOW_ISO,
+                    "persona": "farmer",
+                    "personaLabel": "Farmer",
+                    "kind": "produce_posted",
+                    "actorId": "u-1",
+                    "actorName": "Test Farmer",
+                    "title": "Produce posted — Wheat (20 qtl)",
+                    "detail": "Expected ₹2,400/qtl",
+                    "status": "pending_review",
+                    "link": "/ops/lots",
+                    "needsAction": True,
+                }
+            ],
+            "total": 1,
+            "serverTime": NOW_ISO,
+        })
+
     if path == "/v1/admin/ams/shops":
         rows = [
             {"id": "u-s1", "shopName": "Test Agri Shop", "ownerName": "Seller One", "ownerPhone": "+919111111111", "deliveryArea": "Pune", "pickupAddress": "Pune Yard", "status": "active", "createdAt": "2026-11-20T00:00:00"},
@@ -232,10 +256,41 @@ def mock_handler(request: httpx.Request) -> httpx.Response:
 
     if path == "/v1/admin/gurukul/enrollments" and request.method == "GET":
         return ok({"data": [
-            {"id": "enr-1", "userId": "u-1", "learnerName": "Ram Singh", "courseId": "gc-1", "progressPercent": 100.0, "isCompleted": True, "learningStatus": "completed", "completedAt": "2026-11-27T06:00:00+00:00", "certificateId": "CERT-GS-GC1-ABC123", "amountRupees": 499, "createdAt": "2026-11-20T06:00:00+00:00"},
+            {"id": "enr-1", "userId": "u-1", "learnerName": "Ram Singh", "learnerPhone": "+919876543210", "learnerPersona": "farmer", "courseId": "gc-1", "progressPercent": 100.0, "isCompleted": True, "learningStatus": "completed", "completedAt": "2026-11-27T06:00:00+00:00", "certificateId": "CERT-GS-GC1-ABC123", "amountRupees": 499, "createdAt": "2026-11-20T06:00:00+00:00"},
             {"id": "enr-2", "userId": "u-2", "learnerName": "Broker Vijay", "courseId": "gc-2", "progressPercent": 40.0, "isCompleted": False, "learningStatus": "inProgress", "createdAt": "2026-11-26T06:00:00+00:00"},
             {"id": "enr-3", "userId": "u-1", "learnerName": "Ram Singh", "courseId": "gc-1", "progressPercent": 10.0, "isCompleted": False, "learningStatus": "notStarted", "createdAt": "2026-10-01T06:00:00+00:00"},
         ], "total": 3})
+
+    if path == "/v1/admin/gurukul/certificates" and request.method == "GET":
+        return ok({"data": [
+            {"id": "u-1_gc-1", "enrollmentId": "enr-1", "userId": "u-1", "studentName": "Ram Singh", "courseId": "gc-1", "courseTitle": "Tomato Farming", "instructorId": "u-2", "instructorName": "Guru Ji", "certificateId": "CERT-GS-GC1-ABC123", "certificateStatus": "pending_admin", "certificateRequestedAt": "2026-11-27T06:00:00+00:00"},
+            {"id": "u-1_gc-2", "enrollmentId": "u-1_gc-2", "userId": "u-1", "studentName": "Ram Singh", "courseId": "gc-2", "courseTitle": "Dairy Basics", "instructorId": "u-2", "instructorName": "Guru Ji", "certificateId": "CERT-GS-GC2-DEF456", "certificateStatus": "approved", "certificateIssuedAt": "2026-11-25T06:00:00+00:00"},
+        ], "total": 2})
+
+    if path.startswith("/v1/admin/gurukul/certificates/"):
+        if path.endswith("/reject"):
+            return ok({"id": "u-1_gc-1", "certificateStatus": "rejected"})
+        if path.endswith("/generate"):
+            return ok({"id": "u-1_gc-1", "certificateId": "CERT-GS-GC1-ABC123", "certificateStatus": "pending_admin", "certificateRequestedAt": "2026-11-28T06:00:00+00:00"})
+        return ok({"id": "u-1_gc-1", "certificateStatus": "approved", "certificateIssuedAt": "2026-11-28T06:00:00+00:00"})
+
+    if path.startswith("/v1/teachers/certificates/") and path.endswith("/download"):
+        cert_id = path.split("/")[-2]
+        if cert_id == "CERT-PENDING":
+            return httpx.Response(403, json={"error": {"code": "CERTIFICATE_NOT_VERIFIED", "message": "certificate is awaiting admin verification", "fieldErrors": {}}})
+        return ok({
+            "certificateId": cert_id,
+            "recipientName": "Ram Singh",
+            "courseTitle": "Tomato Farming",
+            "instructorName": "Guru Ji",
+            "issuedAt": "2026-11-28T06:00:00+00:00",
+            "institution": "GyanSetu Digital Krishi Gurukul",
+            "platform": "Agrovercity",
+            "certificateTitle": "Certificate of Completion in Tomato Farming",
+            "fingerprintSha256": "f" * 64,
+            "verificationUrl": f"https://agrovercity.com/verify/cert/{cert_id}",
+            "qrPayload": json.dumps({"v": f"https://agrovercity.com/verify/cert/{cert_id}", "cert": cert_id, "sha256": "f" * 64}, separators=(",", ":")),
+        })
 
 
     if path == "/v1/admin/schemes" and request.method == "GET":

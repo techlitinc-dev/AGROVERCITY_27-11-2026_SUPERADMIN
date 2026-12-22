@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import Modal from '../components/Modal';
+import CourseDetailDrawer from '../components/CourseDetailDrawer';
 import { opsApi, ApiClientError, type OpsAction, type OpsFeature } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
 
@@ -85,6 +87,116 @@ export const rowId = (row: Row, feature: Pick<OpsFeature, 'idKeys' | 'idTemplate
   return '';
 };
 
+/* Row actions: inline buttons when there are 1–2, a dropdown menu when there
+   are more — keeps wide operation tables (certificates, referrals) readable.
+   The menu portals to <body> with fixed positioning because the table's
+   overflow-x container would clip an absolutely positioned dropdown. */
+
+export function RowActionsMenu({ actions, onSelect }: { actions: OpsAction[]; onSelect: (a: OpsAction) => void }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  const toggle = () => {
+    if (!open && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const width = 192;
+      setPos({
+        top: rect.bottom + 4,
+        left: Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8),
+      });
+    }
+    setOpen((o) => !o);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-actions-menu]') || t.closest('[data-actions-menu-portal]')) return;
+      setOpen(false);
+    };
+    const close = () => setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('scroll', close, true); // any container scroll repositions/closes
+    window.addEventListener('resize', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  if (actions.length <= 2) {
+    return (
+      <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+        {actions.map((a) => (
+          <button
+            key={a.key}
+            type="button"
+            onClick={() => onSelect(a)}
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              a.tone === 'danger'
+                ? 'bg-red-50 text-red-700 hover:bg-red-100'
+                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative" data-actions-menu onClick={(e) => e.stopPropagation()}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-emerald-100 hover:text-emerald-800"
+      >
+        Actions <span className={`text-[9px] transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            data-actions-menu-portal
+            role="menu"
+            className="fixed z-[60] w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-2xl animate-fade-in"
+            style={{ top: pos.top, left: pos.left }}
+          >
+            {actions.map((a) => (
+              <button
+                key={a.key}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onSelect(a);
+                }}
+                className={`block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold transition hover:bg-slate-50 ${
+                  a.tone === 'danger' ? 'text-red-700' : 'text-slate-700'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
 /* ---------- action modal ---------- */
 
 export function OpsActionModal({
@@ -100,7 +212,16 @@ export function OpsActionModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    if (target) {
+      for (const f of action.fields) {
+        const v = target[f.key];
+        if (v !== undefined && v !== null && typeof v !== 'object') initial[f.key] = String(v);
+      }
+    }
+    return initial;
+  });
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -249,6 +370,7 @@ export default function OpsFeaturePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<{ action: OpsAction; target: Row | null } | null>(null);
+  const [courseRow, setCourseRow] = useState<Row | null>(null);
 
   const load = useCallback(async () => {
     if (!feature) return;
@@ -267,6 +389,7 @@ export default function OpsFeaturePage() {
 
   useEffect(() => {
     setFilters({});
+    setCourseRow(null);
   }, [featureKey]);
 
   useEffect(() => {
@@ -301,24 +424,10 @@ export default function OpsFeaturePage() {
       key: '__actions',
       label: 'Actions',
       render: (r: Row) => (
-        <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
-          {feature.actions
-            .filter((a) => !a.creates)
-            .map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                onClick={() => setPending({ action: a, target: r })}
-                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                  a.tone === 'danger'
-                    ? 'bg-red-50 text-red-700 hover:bg-red-100'
-                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                }`}
-              >
-                {a.label}
-              </button>
-            ))}
-        </div>
+        <RowActionsMenu
+          actions={feature.actions.filter((a) => !a.creates)}
+          onSelect={(a) => setPending({ action: a, target: r })}
+        />
       ),
     },
   ];
@@ -376,8 +485,11 @@ export default function OpsFeaturePage() {
           rowKey={(r) => (rowId(r, feature) || JSON.stringify(r)).slice(0, 48)}
           loading={loading}
           error={error}
+          onRowClick={feature.key === 'gurukul_courses' ? (r) => setCourseRow(r) : undefined}
         />
       </div>
+
+      <CourseDetailDrawer course={courseRow} onClose={() => setCourseRow(null)} />
 
       {pending && (
         <OpsActionModal

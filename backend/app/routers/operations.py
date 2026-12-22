@@ -8,6 +8,7 @@ real endpoint behind it. Every mutating call is written to the audit log.
 """
 
 from dataclasses import dataclass, field
+import asyncio
 import re
 
 import httpx
@@ -392,6 +393,56 @@ FEATURES: tuple[Feature, ...] = (
         ),
         filters=(("status", "Status", (("completed", "Completed"), ("inprogress", "In progress"), ("notstarted", "Not started"))),),
         actions=(),
+    ),
+    Feature(
+        key="gurukul_certificates",
+        persona="platform",
+        title="Course Certificates (Verify)",
+        description="Instructor-generated course completion certificates — edit recipient details, verify & issue to the learner, or reject.",
+        list_path="/v1/admin/gurukul/certificates",
+        id_keys=("id", "enrollmentId"),
+        columns=(
+            ("certificateId", "Certificate ID", TEXT),
+            ("studentName", "Recipient name", TEXT),
+            ("courseTitle", "Course", TEXT),
+            ("instructorName", "Instructor", TEXT),
+            ("certificateStatus", "Status", BADGE),
+            ("certificateRequestedAt", "Requested", DATE),
+            ("certificateIssuedAt", "Issued", DATE),
+        ),
+        filters=(("status", "Status", (
+            ("pending_admin", "Pending verification"),
+            ("awaiting_instructor", "Awaiting instructor"),
+            ("approved", "Verified & issued"),
+            ("rejected", "Rejected"),
+        )),),
+        actions=(
+            Action("generate", "Generate certificate", "POST", "/v1/admin/gurukul/certificates/{id}/generate",
+                   fields=(F("customNote", "Note on certificate (optional)", "textarea"),),
+                   audit_header=True),
+            Action("edit", "Edit user info", "PUT", "/v1/admin/gurukul/certificates/{id}",
+                   fields=(
+                       F("studentName", "Name on certificate", "text", True),
+                       F("studentPhone", "Phone"),
+                       F("village", "Village"),
+                       F("district", "District"),
+                       F("state", "State"),
+                       F("certificateNote", "Certificate note", "textarea"),
+                   ), audit_header=True),
+            Action("verify", "Verify & issue", "POST", "/v1/admin/gurukul/certificates/{id}/verify",
+                   fields=(
+                       F("studentName", "Name on certificate", "text", True),
+                       F("studentPhone", "Phone"),
+                       F("village", "Village"),
+                       F("district", "District"),
+                       F("state", "State"),
+                       F("certificateNote", "Certificate note", "textarea"),
+                       F("reason", "Verification note", "textarea"),
+                   ), reason_field="reason", audit_header=True),
+            Action("reject", "Reject", "POST", "/v1/admin/gurukul/certificates/{id}/reject",
+                   fields=(F("reason", "Rejection reason", "textarea", True),),
+                   reason_field="reason", confirm=True, tone="danger", audit_header=True),
+        ),
     ),
     Feature(
         key="ai_crop_scans",
@@ -1893,6 +1944,141 @@ async def rows(request: Request, feature_key: str, page: int = 1, pageSize: int 
         raise HTTPException(status_code=status_code, detail=payload["error"].get("message", code))
     data, total = _extract_rows(payload)
     return {"rows": data, "total": total, "page": page, "pageSize": pageSize}
+
+
+@router.get("/gurukul/course-detail")
+async def gurukul_course_detail(request: Request, courseId: str = ""):
+    """Per-course drill-down for the Gurukul Courses tab: the users enrolled in
+    one course (progress/completion) merged with their certificate state.
+    Read-only — verification actions live on the gurukul_certificates feature."""
+    cid = courseId.strip()
+    if not cid:
+        raise HTTPException(status_code=422, detail="courseId is required")
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    try:
+        courses_resp, enroll_resp, certs_resp = await asyncio.gather(
+            client.request("GET", "/v1/admin/gurukul/courses", headers=headers, params={"page": 1, "pageSize": 200}),
+            client.request("GET", "/v1/admin/gurukul/enrollments", headers=headers, params={"course": cid, "page": 1, "pageSize": 200}),
+            client.request("GET", "/v1/admin/gurukul/certificates", headers=headers, params={"page": 1, "pageSize": 200}),
+        )
+    except Exception as exc:
+        raise _transport_error(exc)
+    for resp in (courses_resp, enroll_resp, certs_resp):
+        if resp.status_code >= 400:
+            raise _relay_upstream_error(resp)
+    try:
+        courses, _ = _extract_rows(courses_resp.json())
+        enrollments, _ = _extract_rows(enroll_resp.json())
+        certs, _ = _extract_rows(certs_resp.json())
+    except Exception:
+        raise HTTPException(status_code=502, detail="upstream returned a malformed response")
+
+    course = next((c for c in courses if str(c.get("id") or c.get("courseId") or "") == cid), None)
+    if course is None:
+        raise HTTPException(status_code=404, detail=f"course '{cid}' not found")
+
+    # Certificates keyed by enrollment id, falling back to learner id — the
+    # upstream enrollments and certificates views derive ids differently. The
+    # user fallback only applies when the learner has a single enrollment in
+    # this course, so the certificate is never pinned to the wrong row.
+    certs_by_enrollment: dict[str, dict] = {}
+    certs_by_user: dict[str, dict] = {}
+    for c in certs:
+        if str(c.get("courseId") or "") != cid:
+            continue
+        eid = str(c.get("enrollmentId") or c.get("id") or "")
+        if eid:
+            certs_by_enrollment[eid] = c
+        uid = str(c.get("userId") or "")
+        if uid:
+            certs_by_user[uid] = c
+
+    enrollments = [e for e in enrollments if str(e.get("courseId") or "") == cid]
+    enrollments_by_user: dict[str, int] = {}
+    for e in enrollments:
+        uid = str(e.get("userId") or "")
+        if uid:
+            enrollments_by_user[uid] = enrollments_by_user.get(uid, 0) + 1
+
+    users = []
+    for e in enrollments:
+        eid = str(e.get("id") or e.get("purchaseId") or "")
+        uid = str(e.get("userId") or "")
+        cert = certs_by_enrollment.get(eid)
+        if cert is None and enrollments_by_user.get(uid) == 1:
+            cert = certs_by_user.get(uid)
+        if cert is None:
+            cert = {}
+        is_completed = bool(e.get("isCompleted"))
+        progress = e.get("progressPercent") or 0
+        users.append({
+            "enrollmentId": eid,
+            "userId": e.get("userId") or "",
+            "learnerName": cert.get("studentName") or e.get("learnerName") or "",
+            "accountName": cert.get("accountName") or e.get("learnerName") or "",
+            "phone": cert.get("studentPhone") or "",
+            "village": cert.get("village") or "",
+            "district": cert.get("district") or "",
+            "state": cert.get("state") or "",
+            "enrolledAt": e.get("createdAt") or "",
+            "progressPercent": progress,
+            "learningStatus": "completed" if is_completed else (e.get("learningStatus") or ("inProgress" if progress else "notStarted")),
+            "isCompleted": is_completed,
+            "completedAt": e.get("completedAt") or cert.get("completedAt") or "",
+            "certificateStatus": cert.get("certificateStatus") or "none",
+            "certificateId": cert.get("certificateId") or "",
+            "certificateRequestedAt": cert.get("certificateRequestedAt") or "",
+            "certificateIssuedAt": cert.get("certificateIssuedAt") or "",
+            "certificateRejection": cert.get("certificateRejection") or None,
+        })
+    users.sort(key=lambda u: str(u.get("enrolledAt", "")), reverse=True)
+
+    def _count(pred) -> int:
+        return sum(1 for u in users if pred(u))
+
+    zero_progress = ("0", "0.0", 0, 0.0)
+    summary = {
+        "enrolled": len(users),
+        "completed": _count(lambda u: u["isCompleted"]),
+        "inProgress": _count(lambda u: not u["isCompleted"] and u["progressPercent"] not in zero_progress),
+        "notStarted": _count(lambda u: not u["isCompleted"] and u["progressPercent"] in zero_progress),
+        "awaitingInstructor": _count(lambda u: u["certificateStatus"] == "awaiting_instructor"),
+        "pendingVerification": _count(lambda u: u["certificateStatus"] == "pending_admin"),
+        "approved": _count(lambda u: u["certificateStatus"] == "approved"),
+        "rejected": _count(lambda u: u["certificateStatus"] == "rejected"),
+    }
+    cert_states = ("awaitingInstructor", "pendingVerification", "approved", "rejected")
+    summary["noCertificate"] = summary["enrolled"] - sum(summary[k] for k in cert_states)
+
+    course_out = {
+        k: course[k]
+        for k in ("id", "courseId", "title", "certificateTitle", "instructorId", "instructorName",
+                  "category", "language", "priceRupees", "status", "reviewStatus", "createdAt")
+        if course.get(k) is not None
+    }
+    return {"course": course_out, "summary": summary, "users": users}
+
+
+@router.get("/gurukul/certificate-view")
+async def gurukul_certificate_view(request: Request, certificateId: str = ""):
+    """Read-only view of the certificate payload the learner receives
+    (public upstream download payload: recipient, course, fingerprint, QR)."""
+    cid = certificateId.strip()
+    if not cid:
+        raise HTTPException(status_code=422, detail="certificateId is required")
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    try:
+        resp = await client.request("GET", f"/v1/teachers/certificates/{cid}/download", headers=headers)
+    except Exception as exc:
+        raise _transport_error(exc)
+    if resp.status_code >= 400:
+        raise _relay_upstream_error(resp)
+    try:
+        return resp.json()
+    except Exception:
+        raise HTTPException(status_code=502, detail="upstream returned a malformed response")
 
 
 @router.post("/{feature_key}/{action_key}")

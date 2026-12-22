@@ -19,6 +19,14 @@ def test_health(client):
     assert r.json()["status"] == "ok"
 
 
+def test_app_version_reports_spa_build_identity(client):
+    r = client.get("/api/version")
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["version"]) == 12  # sha256 of dist/index.html, truncated
+    assert body["builtAt"]
+
+
 def test_login_success_passthrough(client):
     r = client.post("/api/auth/login", json={"phone": "+919000000001", "mpin": "1234"})
     assert r.status_code == 200
