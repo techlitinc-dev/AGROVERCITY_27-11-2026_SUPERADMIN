@@ -363,7 +363,10 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
   },
   'my-diary': {
     title: 'My Diary',
-    description: 'Read-only oversight of diary entries (sensitive personal content — every page view is audit-logged). No mutation controls by design.',
+    description: 'Read-only oversight of diary entries (sensitive personal content — every page view is audit-logged). Click a row for the full entry; export a user’s complete diary as a PDF (audited). No mutation controls by design.',
+    diaryDetail: true,
+    userReport: true,
+    userReportKind: 'diary',
     kpis: [
       { key: 'entries30d', label: 'Entries (30d)' },
       { key: 'activeDiarists', label: 'Active diarists' },
@@ -376,6 +379,8 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'userPersona', label: 'Persona', kind: 'badge' },
       { key: 'title', label: 'Title/excerpt', kind: 'text' },
       { key: 'category', label: 'Tags', kind: 'badge' },
+      { key: 'type', label: 'Type', kind: 'badge' },
+      { key: 'amount', label: 'Amount', kind: 'money' },
       { key: 'photos', label: 'Photos', kind: 'photos' },
       { key: 'updatedAt', label: 'Last edited', kind: 'date' },
     ],

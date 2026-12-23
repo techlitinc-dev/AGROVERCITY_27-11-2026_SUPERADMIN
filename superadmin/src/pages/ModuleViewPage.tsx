@@ -23,6 +23,8 @@ export interface ModuleViewConfig {
   opsFeature?: string; // mutations (audited) via the operations engine
   /** Course rows open the structured course drill-down drawer instead of the generic record drawer. */
   courseDetail?: boolean;
+  /** Diary rows open the structured diary entry drawer (user, entry, notes, photos). */
+  diaryDetail?: boolean;
   /** Show an "Add scheme" button + audited create form (government schemes). */
   addSchemeForm?: boolean;
   /** Show an "Add news" button + audited publish form (agriculture news). */
@@ -46,8 +48,10 @@ export interface ModuleViewConfig {
     filters: Record<string, string>;
     generatedBy: string;
   }) => PdfPayload | null;
-  /** Show a "User report" button opening the per-user AI report export (05.04). */
+  /** Show a "User report" button opening a per-user PDF export modal (05.04 AI
+   * analysis, 05.11 my diary). Defaults to the AI report modal. */
   userReport?: boolean;
+  userReportKind?: 'ai' | 'diary';
 }
 
 interface ModuleViewPageProps {
@@ -60,9 +64,11 @@ interface ModuleViewPageProps {
 import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
 import CourseDetailDrawer from '../components/CourseDetailDrawer';
 import CertificateDetailDrawer from '../components/CertificateDetailDrawer';
+import DiaryDetailDrawer from '../components/DiaryDetailDrawer';
 import SchemeFormModal from '../components/SchemeFormModal';
 import NewsFormModal from '../components/NewsFormModal';
 import AiUserReportModal from '../components/AiUserReportModal';
+import DiaryUserReportModal from '../components/DiaryUserReportModal';
 import { cell, compareValues, formatKpi, isBreakdown, matchesFilterInputs, rowMatchesSearch, rowSortValue, s, type FilterDef, type Row } from '../lib/tableCells';
 import { fmtNum } from '../lib/exporters';
 
@@ -104,6 +110,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const [detailRow, setDetailRow] = useState<Row | null>(null);
   const [courseRow, setCourseRow] = useState<Row | null>(null);
   const [certRow, setCertRow] = useState<Row | null>(null);
+  const [diaryRow, setDiaryRow] = useState<Row | null>(null);
 
   const load = useCallback(async (silent = false) => {
     if (!config) return;
@@ -130,6 +137,7 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
     setDetailRow(null);
     setCourseRow(null);
     setCertRow(null);
+    setDiaryRow(null);
     // Honour deep links: ?personas=a,b pre-selects those personas.
     const qp = new URLSearchParams(window.location.search).get('personas');
     setPersonaSel(qp ? new Set(qp.split(',').filter(Boolean)) : new Set(PERSONAS.map((p) => p.key)));
@@ -212,10 +220,12 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
   const showRowActions = Boolean(activeOpsFeature?.actions.some((a) => !a.creates) && (!tab || tab.actions === true || Boolean(tab.opsFeature)));
   const activeFields = tab?.columns ?? config.columns;
   // Course rows drill down to their enrolled users + certificate state;
-  // certificate rows drill down to the recipient's details + certificate state.
+  // certificate rows drill down to the recipient's details + certificate state;
+  // diary rows drill down to the entry detail (user, notes, photos).
   const openDetail = (r: Row) => {
     if (tab?.certificateDetail) setCertRow(r);
     else if (tab?.courseDetail || (!tab && config.courseDetail)) setCourseRow(r);
+    else if (!tab && config.diaryDetail) setDiaryRow(r);
     else setDetailRow(r);
   };
   const columns: Column<Row>[] = [
@@ -506,6 +516,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
         onClose={() => setCertRow(null)}
       />
 
+      <DiaryDetailDrawer
+        entry={diaryRow}
+        onClose={() => setDiaryRow(null)}
+      />
+
       {pending && pendingAction && activeOpsFeature && (
         <OpsActionModal
           feature={activeOpsFeature}
@@ -541,9 +556,11 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
         />
       )}
 
-      {userReportOpen && (
+      {userReportOpen && (config.userReportKind === 'diary' ? (
+        <DiaryUserReportModal generatedBy={generatedBy} onClose={() => setUserReportOpen(false)} />
+      ) : (
         <AiUserReportModal generatedBy={generatedBy} onClose={() => setUserReportOpen(false)} />
-      )}
+      ))}
     </div>
   );
 }

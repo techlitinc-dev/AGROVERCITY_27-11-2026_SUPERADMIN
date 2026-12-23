@@ -223,6 +223,72 @@ export function aiUserReportPdf(data: AiUserReportData, meta: PdfMeta): jsPDF {
   return doc;
 }
 
+/* --- Per-user My Diary report (admin export, Common Feature 05.11) --- */
+
+export interface DiaryUserReportData {
+  user: { id: string; name: string; phone: string; persona: string };
+  kpis: {
+    total: number;
+    entries30d: number;
+    withPhotos: number;
+    income: number;
+    expense: number;
+    firstDate: string | null;
+    lastDate: string | null;
+  };
+  rows: Record<string, unknown>[];
+}
+
+const isCashType = (t: unknown): boolean => t === 'income' || t === 'expense';
+
+export function diaryUserReportPdf(data: DiaryUserReportData, meta: PdfMeta): jsPDF {
+  const doc = new jsPDF();
+  const title = `My Diary Report — ${data.user.name || data.user.id}`;
+  let y = head(doc, title, 'Per-user diary entries export (sensitive personal content)', meta);
+
+  y = sectionTitle(doc, y, '1. User');
+  y = drawTable(doc, y, ['Name', 'Phone', 'Persona', 'User ID'], [[
+    data.user.name, data.user.phone, data.user.persona, data.user.id,
+  ]], [45, 38, 45, 54]);
+  y += 8;
+
+  y = sectionTitle(doc, y, '2. Summary');
+  y = drawTable(doc, y, ['Metric', 'Value'], [
+    ['Total entries', data.kpis.total],
+    ['Entries (30 days)', data.kpis.entries30d],
+    ['Entries with photos', data.kpis.withPhotos],
+    ['Income recorded (₹)', data.kpis.income],
+    ['Expense recorded (₹)', data.kpis.expense],
+    ['Date range (first → last entry)', `${data.kpis.firstDate ?? '—'} → ${data.kpis.lastDate ?? '—'}`],
+  ], [90, 92]);
+  y += 8;
+
+  const rows = data.rows.slice(0, 300);
+  y = sectionTitle(doc, y, `3. Diary entries (${rows.length}${data.kpis.total > rows.length ? ` of ${data.kpis.total}` : ''})`);
+  if (!rows.length) {
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text('This user has no diary entries yet.', MARGIN, y);
+  } else {
+    drawTable(doc, y, ['Date', 'Title', 'Category', 'Type', 'Amount (₹)', 'Crop', 'Party', 'Photos'], rows.map((r) => {
+      const type = String(r.type ?? '');
+      const photos = Array.isArray(r.photos) ? r.photos.length : 0;
+      return [
+        val(r.date),
+        val(r.title),
+        val(r.category).replace(/_/g, ' '),
+        type ? type.replace(/([a-z])([A-Z])/g, '$1 $2') : '—',
+        isCashType(r.type) ? val(r.amount) : '—',
+        val(r.cropName),
+        val(r.party),
+        photos,
+      ];
+    }), [42, 30, 20, 22, 18, 16, 24, 10]);
+  }
+  footers(doc);
+  return doc;
+}
+
 export function savePdf(doc: jsPDF, name: string): void {
   doc.save(`${name}-${stamp()}.pdf`);
 }
