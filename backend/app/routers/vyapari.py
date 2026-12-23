@@ -50,6 +50,22 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=200, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 200:
+            break
+        page += 1
+    return rows
+
+
 def _in_last_days(row_time, days: int) -> bool:
     dt = _parse_dt(row_time)
     if dt is None:
@@ -235,9 +251,9 @@ async def find_produce(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, wide_payload, users, lots_payload = await asyncio.gather(
-        _get(client, headers, "/v1/admin/vyapari/produce-searches", crop=crop, zeroResult=zeroResult, days=days, page=1, pageSize=200),
-        _get(client, headers, "/v1/admin/vyapari/produce-searches", days=30, page=1, pageSize=200),
+    fetched_all, wide, users, lots_payload = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/produce-searches", {"crop": crop, "zeroResult": zeroResult, "days": days}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/produce-searches", {"days": 30}),
         _user_directory(client, headers),
         _get(client, headers, "/v1/admin/lots", page=1, pageSize=100),
     )
@@ -263,7 +279,7 @@ async def find_produce(
         }
 
     lots_payload_rows = _rows(lots_payload)
-    fetched = _rows(payload)
+    fetched = fetched_all
     if crop:
         fetched = [r for r in fetched if crop.lower() in str(r.get("crop") or "").lower()]
     if state:
@@ -275,17 +291,14 @@ async def find_produce(
     if date_from or date_to:
         fetched = [r for r in fetched if _in_date_range(r.get("at") or r.get("createdAt"), date_from, date_to)]
 
-    start = (page - 1) * pageSize
-    rows = [enrich(r) for r in fetched[start:start + pageSize]]
-    wide = _rows(wide_payload)
+    rows = [enrich(r) for r in fetched]
     crop_counts: dict[str, int] = {}
     for r in wide:
         key = str(r.get("crop") or "All crops")
         crop_counts[key] = crop_counts.get(key, 0) + 1
     top_crop = max(crop_counts, key=crop_counts.get) if crop_counts else None
-    all_searches = _rows(payload) if not (crop or state or date_from or date_to) else wide
-    crops = sorted({str(r.get("crop")).strip() for r in all_searches if str(r.get("crop") or "").strip()})
-    states = sorted({str(r.get("state")).strip() for r in all_searches if str(r.get("state") or "").strip()})
+    crops = sorted({str(r.get("crop")).strip() for r in wide if str(r.get("crop") or "").strip()})
+    states = sorted({str(r.get("state")).strip() for r in wide if str(r.get("state") or "").strip()})
     return {
         "kpis": {
             "searches30d": len(wide),
@@ -306,10 +319,15 @@ async def find_produce(
 async def mandi_prices(request: Request, crop: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/mandi/rates", crop=crop, status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/mandi/rates", page=1, pageSize=200))
-    crops = {str(r.get("crop")) for r in wide if r.get("crop")}
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/mandi/rates", {"crop": crop, "status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/mandi/rates"),
+    )
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    crops = sorted({str(r.get("crop")) for r in wide if r.get("crop")})
     mandis = {str(r.get("mandi")) for r in wide if r.get("mandi")}
     updates_7d = [r for r in wide if _in_last_days(r.get("updatedAt") or r.get("date"), 7)]
     # Biggest 7-day mover by modalPrice vs the previous recorded price for the crop.
@@ -334,9 +352,10 @@ async def mandi_prices(request: Request, crop: str = "", status: str = "", page:
             "moverPct": round(mover_pct, 1),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": [{"value": c, "label": c} for c in crops],
     }
 
 
@@ -344,9 +363,12 @@ async def mandi_prices(request: Request, crop: str = "", status: str = "", page:
 async def connections(request: Request, persona: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/vyapari/connections", persona=persona, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=200))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections", {"persona": persona}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections"),
+    )
+    if persona:
+        rows = [r for r in rows if str(r.get("targetPersona") or "").lower() == persona.lower()]
     persona_counts: dict[str, int] = {}
     for r in wide:
         key = str(r.get("targetPersona") or "—")
@@ -364,9 +386,9 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
             "mostConnected": most_connected,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -381,12 +403,19 @@ async def requirements(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(
-        client, headers, "/v1/admin/vyapari/requirements",
-        status=status, crop=crop, region=region, page=page, pageSize=pageSize,
+    params = {"status": status, "crop": crop, "region": region}
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/requirements", params),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/requirements"),
     )
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/requirements", page=1, pageSize=200))
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+    if region:
+        rows = [r for r in rows if region.lower() in str(r.get("district") or r.get("region") or "").lower()]
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    regions = sorted({str(r.get("district") or r.get("region") or "").strip() for r in wide if str(r.get("district") or r.get("region") or "").strip()})
+    crops = sorted({str(r.get("crop") or "").strip() for r in wide if str(r.get("crop") or "").strip()})
     return {
         "kpis": {
             "open": sum(1 for r in wide if str(r.get("status", "")).lower() in _OPEN_DEMAND),
@@ -395,7 +424,9 @@ async def requirements(
             "expired": sum(1 for r in wide if str(r.get("status", "")).lower() in ("expired", "rejected", "closed")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": [{"value": c, "label": c} for c in crops],
+        "regionOptions": [{"value": r, "label": r} for r in regions],
     }

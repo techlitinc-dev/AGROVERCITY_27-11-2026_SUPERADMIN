@@ -6,6 +6,7 @@ KPIs per doc/04-personas/04-04-farm-landlord.md; mutations via the ops engine.
 """
 
 from datetime import datetime, timedelta, timezone
+import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -55,6 +56,31 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=200, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 200:
+            break
+        page += 1
+    return rows
+
+
+def _options(rows: list[dict], key: str) -> list[dict]:
+    values = sorted({str(r.get(key) or "").strip() for r in rows if str(r.get(key) or "").strip()})
+    return [{"value": v, "label": v} for v in values]
+
+
+def _region_text(row: dict) -> str:
+    return f"{row.get('village', '')} {row.get('district', '')} {row.get('state', '')}".lower()
+
+
 @router.get("/overview")
 async def overview(request: Request):
     client = get_http(request)
@@ -89,9 +115,12 @@ async def overview(request: Request):
 async def connections(request: Request, persona: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/vyapari/connections", persona=persona or "landlord", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections", {"persona": persona or "landlord"}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections"),
+    )
+    if persona:
+        rows = [r for r in rows if persona.lower() in str(r.get("targetPersona") or "").lower()]
     by_persona: dict[str, int] = {}
     for r in wide:
         key = str(r.get("targetPersona") or "—")
@@ -110,8 +139,8 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
         },
         "rows": rows,
         "total": len(rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -119,9 +148,15 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
 async def land_requests(request: Request, status: str = "", region: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/land/listings", status=status, region=region, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/land/listings", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/land/listings", {"status": status, "region": region}),
+        _fetch_all_pages(client, headers, "/v1/admin/land/listings"),
+    )
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    if region:
+        needle = region.lower()
+        rows = [r for r in rows if needle in _region_text(r)]
     return {
         "kpis": {
             "open": sum(1 for r in wide if r.get("status") == "open"),
@@ -130,19 +165,26 @@ async def land_requests(request: Request, status: str = "", region: str = "", pa
             "expired": sum(1 for r in wide if r.get("status") in ("expired", "suspended", "rejected")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "regionOptions": _options(wide, "district"),
     }
 
 
 @router.get("/requirement-requests")
-async def requirement_requests(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def requirement_requests(request: Request, status: str = "", crop: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/land/lease-requests", status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/land/lease-requests", page=1, pageSize=100))
+    params = {"status": status}
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/land/lease-requests", params),
+        _fetch_all_pages(client, headers, "/v1/admin/land/lease-requests"),
+    )
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("intendedCrop") or "").lower()]
     return {
         "kpis": {
             "received30d": sum(1 for r in wide if _in_last_days(r.get("createdAt"), 30)),
@@ -151,7 +193,8 @@ async def requirement_requests(request: Request, status: str = "", page: int = 1
             "pending": sum(1 for r in wide if str(r.get("status", "")).lower() in ("pending", "contacted")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": _options(wide, "intendedCrop"),
     }

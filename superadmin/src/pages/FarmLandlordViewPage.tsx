@@ -20,6 +20,8 @@ export const LANDLORD_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'persona', label: 'Counterpart', options: [{ value: 'farmer', label: 'Farmer' }, { value: 'broker', label: 'Vyapari' }, { value: 'transporter', label: 'Transporter' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   'land-requests': {
@@ -42,8 +44,14 @@ export const LANDLORD_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'tenureMonths', label: 'Tenure (mo)', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { region: 'regionOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'matched', label: 'Matched' }, { value: 'leased', label: 'Leased' }, { value: 'expired', label: 'Expired' }] },
+      { param: 'region', label: 'Region', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'rent', label: 'Rent (₹)', type: 'amount', field: 'expectedRentRupees', options: [] },
+      { param: 'area', label: 'Area (acres)', type: 'amount', field: 'areaAcres', options: [] },
     ],
   },
   'requirement-requests': {
@@ -65,8 +73,14 @@ export const LANDLORD_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'intendedCrop', label: 'Intended crop', kind: 'text' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'contacted', label: 'Contacted' }, { value: 'accepted', label: 'Accepted' }, { value: 'declined', label: 'Declined' }] },
+      { param: 'crop', label: 'Intended crop', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'rent', label: 'Offered rent (₹)', type: 'amount', field: 'offeredRentRupees', options: [] },
+      { param: 'tenure', label: 'Tenure (months)', type: 'amount', field: 'durationMonths', options: [] },
     ],
   },
 };

@@ -22,6 +22,9 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'shared', label: 'Shared' }, { value: 'paid', label: 'Paid' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'amount', label: 'Amount (₹)', type: 'amount', field: 'grossTotalPaisa', divideBy: 100, options: [] },
     ],
   },
   clients: {
@@ -45,6 +48,9 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }, { value: 'deactivated', label: 'Deactivated' }] },
+      { param: 'shift', label: 'Shift', options: [{ value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
+      { param: 'qty', label: 'Daily qty (L)', type: 'amount', field: 'dailyQtyLitres', options: [] },
+      { param: 'rate', label: 'Rate (₹/L)', type: 'amount', field: 'ratePaisaPerLitre', divideBy: 100, options: [] },
     ],
   },
   'customer-passbook': {
@@ -63,7 +69,13 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'type', label: 'Type', kind: 'badge' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
-    filters: [],
+    filters: [
+      { param: 'type', label: 'Type', options: [{ value: 'payment', label: 'Payment' }, { value: 'advance', label: 'Advance' }, { value: 'bill', label: 'Bill' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'void', label: 'Void' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'amount', label: 'Amount (₹)', type: 'amount', field: 'amountPaisa', divideBy: 100, options: [] },
+    ],
   },
   'delivery-analytics': {
     title: 'Delivery Analytics',
@@ -82,7 +94,13 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'quantityMilliLitres', label: 'Qty (mL)', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
-    filters: [],
+    filters: [
+      { param: 'shift', label: 'Shift', options: [{ value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'delivered', label: 'Delivered' }, { value: 'skipped', label: 'Skipped' }, { value: 'pending', label: 'Pending' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'qty', label: 'Qty (mL)', type: 'amount', field: 'quantityMilliLitres', options: [] },
+    ],
   },
   'milk-rates': {
     title: 'Milk and Rates',
@@ -102,7 +120,14 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'ratePaisaPerLitre', label: 'Rate (₹/L)', kind: 'paise' },
       { key: 'effectiveFrom', label: 'Effective', kind: 'date' },
     ],
-    filters: [],
+    filters: [
+      { param: 'milkType', label: 'Milk type', options: [{ value: 'cow', label: 'Cow' }, { value: 'buffalo', label: 'Buffalo' }, { value: 'goat', label: 'Goat' }, { value: 'mixed', label: 'Mixed' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'fat', label: 'Fat %', type: 'amount', field: 'fatPercent', options: [] },
+      { param: 'snf', label: 'SNF %', type: 'amount', field: 'snfPercent', options: [] },
+      { param: 'rate', label: 'Rate (₹/L)', type: 'amount', field: 'ratePaisaPerLitre', divideBy: 100, options: [] },
+    ],
   },
   'monthly-billing': {
     title: 'Monthly Billing and Pay',
@@ -122,7 +147,12 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'status', label: 'Status', kind: 'badge' },
       { key: 'createdAt', label: 'Issued', kind: 'date' },
     ],
-    filters: [],
+    filters: [
+      { param: 'status', label: 'Status', options: [{ value: 'shared', label: 'Shared' }, { value: 'paid', label: 'Paid' }, { value: 'cancelled', label: 'Cancelled' }, { value: 'disputed', label: 'Disputed' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'amount', label: 'Gross (₹)', type: 'amount', field: 'grossTotalPaisa', divideBy: 100, options: [] },
+    ],
   },
   'punch-sheet': {
     title: 'Punch Sheet',
@@ -145,7 +175,11 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
     filters: [
-      { param: 'date', label: 'Date (YYYY-MM-DD)', options: [] },
+      { param: 'shift', label: 'Shift', options: [{ value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'delivered', label: 'Delivered' }, { value: 'skipped', label: 'Skipped' }, { value: 'pending', label: 'Pending' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'qty', label: 'Qty (mL)', type: 'amount', field: 'quantityMilliLitres', options: [] },
     ],
   },
   'todays-schedule': {
@@ -167,7 +201,10 @@ export const MILK_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'quantityMilliLitres', label: 'Planned qty (mL)', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
-    filters: [],
+    filters: [
+      { param: 'shift', label: 'Shift', options: [{ value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
+      { param: 'status', label: 'Status', options: [{ value: 'delivered', label: 'Delivered' }, { value: 'skipped', label: 'Skipped' }, { value: 'pending', label: 'Pending' }] },
+    ],
   },
 };
 

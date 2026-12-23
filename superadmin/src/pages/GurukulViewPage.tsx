@@ -20,8 +20,14 @@ export const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'rating', label: 'Rating', kind: 'num' },
       { key: 'publishedAt', label: 'Published', kind: 'date' },
     ],
+    dynamicFilterOptions: { category: 'categoryOptions' },
     filters: [
       { param: 'type', label: 'Type', options: [{ value: 'video', label: 'Video' }, { value: 'article', label: 'Article' }] },
+      { param: 'category', label: 'Category', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'views', label: 'Views', type: 'amount', field: 'views', options: [] },
+      { param: 'rating', label: 'Rating', type: 'amount', field: 'rating', options: [] },
     ],
   },
   'batches-questions': {
@@ -45,6 +51,8 @@ export const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'status', label: 'Batch status', options: [{ value: 'active', label: 'Active' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'completed', label: 'Completed' }] },
       { param: 'answered', label: 'Questions', options: [{ value: 'false', label: 'Open' }, { value: 'true', label: 'Answered' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
     tabs: [
       {
@@ -91,8 +99,14 @@ export const GURUKUL_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'enrollments', label: 'Enrollments', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { category: 'categoryOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'published', label: 'Published' }, { value: 'pending', label: 'Pending approval' }, { value: 'draft', label: 'Draft' }, { value: 'suspended', label: 'Suspended' }] },
+      { param: 'category', label: 'Category', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'price', label: 'Price (₹)', type: 'amount', field: 'priceRupees', options: [] },
+      { param: 'enrollments', label: 'Enrollments', type: 'amount', field: 'enrollments', options: [] },
     ],
   },
 };

@@ -123,6 +123,24 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset.
+
+    pageSize stays at 200 — the upstream women-hub endpoints validate le=200."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=200, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 200:
+            break
+        page += 1
+    return rows
+
+
 @router.get("/overview")
 async def overview(request: Request, range: str = "30d", date_from: str = "", date_to: str = ""):
     client = get_http(request)
@@ -178,20 +196,20 @@ async def home_enterprise_income(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/women-hub/income", month=month, page=1, pageSize=200),
+    fetched_raw, wide_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/women-hub/income", {"month": month}),
+        _fetch_all_pages(client, headers, "/v1/admin/women-hub/income"),
         _user_directory(client, headers),
     )
-    fetched = [_enrich_user(r, users) for r in _rows(payload)]
+    fetched = [_enrich_user(r, users) for r in fetched_raw]
     if month:
         fetched = [r for r in fetched if str(r.get("month") or "") == month]
     if category:
         fetched = [r for r in fetched if str(r.get("category") or "").lower() == category.lower()]
     if date_from or date_to:
         fetched = [r for r in fetched if _in_date_range(r.get("updatedAt") or r.get("createdAt") or r.get("month"), date_from, date_to)]
-    start = (page - 1) * pageSize
-    rows = fetched[start:start + pageSize]
-    wide = [_enrich_user(r, users) for r in _rows(await _get(client, headers, "/v1/admin/women-hub/income", page=1, pageSize=200))]
+    rows = fetched
+    wide = [_enrich_user(r, users) for r in wide_raw]
     wide_30d = [r for r in wide if _in_last_days(r.get("updatedAt") or r.get("createdAt"), 30)]
     by_cat: dict[str, float] = {}
     for r in wide_30d:
@@ -211,8 +229,8 @@ async def home_enterprise_income(
         },
         "rows": rows,
         "total": len(fetched),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
         "categoryOptions": [{"value": c, "label": c} for c in cats],
         "monthOptions": [{"value": m, "label": m} for m in months],
     }
@@ -223,6 +241,7 @@ async def kitchen_garden_planner(
     request: Request,
     stage: str = "",
     item: str = "",
+    season: str = "",
     date_from: str = "",
     date_to: str = "",
     page: int = 1,
@@ -230,20 +249,22 @@ async def kitchen_garden_planner(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/women-hub/gardens", stage=stage, page=1, pageSize=200),
+    fetched_raw, wide_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/women-hub/gardens", {"stage": stage}),
+        _fetch_all_pages(client, headers, "/v1/admin/women-hub/gardens"),
         _user_directory(client, headers),
     )
-    fetched = [_enrich_user(g, users) for g in _rows(payload)]
+    fetched = [_enrich_user(g, users) for g in fetched_raw]
     if stage:
         fetched = [g for g in fetched if str(g.get("stage") or "").lower() == stage.lower()]
     if item:
         fetched = [g for g in fetched if str(g.get("name") or "").lower() == item.lower()]
+    if season:
+        fetched = [g for g in fetched if season.lower() in str(g.get("season") or "").lower()]
     if date_from or date_to:
         fetched = [g for g in fetched if _in_date_range(g.get("sownOn") or g.get("createdAt"), date_from, date_to)]
-    start = (page - 1) * pageSize
-    rows = fetched[start:start + pageSize]
-    wide = [_enrich_user(g, users) for g in _rows(await _get(client, headers, "/v1/admin/women-hub/gardens", page=1, pageSize=200))]
+    rows = fetched
+    wide = [_enrich_user(g, users) for g in wide_raw]
     item_counts: dict[str, int] = {}
     for g in wide:
         key = str(g.get("name") or "—")
@@ -258,8 +279,8 @@ async def kitchen_garden_planner(
         },
         "rows": rows,
         "total": len(fetched),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
         "itemOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(item_counts.items())],
     }
 
@@ -297,11 +318,10 @@ async def business_management(
         if match_customer(r) and _in_date_range(r.get("date") or r.get("createdAt"), date_from, date_to)
     ]
 
-    start = (page - 1) * pageSize
     tabs = {
-        "pnl": {"rows": pnl_rows[start:start + pageSize], "total": len(pnl_rows)},
-        "remaining": {"rows": remaining_rows[start:start + pageSize], "total": len(remaining_rows)},
-        "payments": {"rows": payment_rows[start:start + pageSize], "total": len(payment_rows)},
+        "pnl": {"rows": pnl_rows, "total": len(pnl_rows)},
+        "remaining": {"rows": remaining_rows, "total": len(remaining_rows)},
+        "payments": {"rows": payment_rows, "total": len(payment_rows)},
     }
     return {
         "kpis": {
@@ -312,8 +332,8 @@ async def business_management(
         },
         "rows": tabs["pnl"]["rows"],
         "total": len(pnl_rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(pnl_rows) or 1,
         "tabsData": tabs,
     }
 
@@ -364,10 +384,12 @@ async def businesses_directory(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
+    # Forward only non-empty filters — the upstream validates these params and
+    # rejects empty values with a 422.
+    params = {k: v for k, v in {"q": q, "status": status, "category": category, "district": district}.items() if v}
     payload = await _get_or_relay(
         client, headers, "/v1/admin/women-hub/businesses",
-        q=q, status=status, category=category, district=district,
-        page=1, pageSize=200,
+        **params, page=1, pageSize=100,
     )
     fetched = _rows(payload)
     if date_from or date_to:
@@ -409,10 +431,12 @@ async def enquiries_directory(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
+    # Forward only non-empty filters — the upstream validates these params and
+    # rejects empty values with a 422.
+    params = {k: v for k, v in {"q": q, "status": status, "businessId": businessId}.items() if v}
     payload = await _get_or_relay(
         client, headers, "/v1/admin/women-hub/enquiries",
-        q=q, status=status, businessId=businessId,
-        page=1, pageSize=200,
+        **params, page=1, pageSize=100,
     )
     fetched = _rows(payload)
     if date_from or date_to:

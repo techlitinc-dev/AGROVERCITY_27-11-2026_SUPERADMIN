@@ -7,13 +7,47 @@ import PersonaToolbar from '../components/PersonaToolbar';
 import RecordDetailsDrawer from '../components/RecordDetailsDrawer';
 import { api, ApiClientError, type AmsProductsResponse } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
-import { cell, compareValues, rowMatchesSearch, rowSortValue, s, type Row } from '../lib/tableCells';
+import { cell, compareValues, fmtDate, money, rowMatchesSearch, rowSortValue, s, type Row } from '../lib/tableCells';
+
+const first = (r: Row, keys: string[]): string => {
+  for (const k of keys) {
+    const v = r[k];
+    if (v !== null && v !== undefined && v !== '') return String(v);
+  }
+  return '—';
+};
+
+const BADGE_TONES: Record<string, string> = {
+  emerald: 'bg-emerald-100 text-emerald-800',
+  harvest: 'bg-harvest-100 text-harvest-800',
+  red: 'bg-red-100 text-red-700',
+  slate: 'bg-slate-100 text-slate-500',
+};
+
+const badge = (text: string, tone = 'slate') => (
+  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${BADGE_TONES[tone] ?? BADGE_TONES.slate}`}>
+    {text ? text.replace(/_/g, ' ') : '—'}
+  </span>
+);
 
 interface FetchResult {
   data: Row[];
   total: number;
   kpis?: AmsProductsResponse['kpis'];
   categories?: string[];
+}
+
+export interface FeatureFilterDef {
+  key: string;
+  label: string;
+  type?: 'select' | 'date' | 'amount';
+  options?: { value: string; label: string }[];
+  /** Row field to compare against (defaults to the filter key). */
+  field?: string;
+  /** Divide a numeric field before comparing (e.g. paisa → rupees). */
+  divideBy?: number;
+  /** Derive the comparable value for select filters (e.g. active/expired from validity dates). */
+  match?: (r: Row) => string;
 }
 
 export interface AmsFeatureConfig {
@@ -23,11 +57,13 @@ export interface AmsFeatureConfig {
   fetcher?: (params: Record<string, string | undefined>) => Promise<FetchResult>;
   params?: (filters: Record<string, string>) => Record<string, string | undefined>;
   columns: Column<Row>[];
-  filters?: { key: string; label: string; options: { value: string; label: string }[] }[];
+  filters?: FeatureFilterDef[];
   dynamicFilterOptions?: Record<string, (categories: string[]) => { value: string; label: string }[]>;
   searchable?: boolean;
   paginated?: boolean;
   pageSize?: number;
+  /** Apply filters client-side on the fetched rows instead of sending them to the API. */
+  clientFilter?: boolean;
   exportName: string;
 }
 
@@ -144,6 +180,11 @@ export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
     description: 'Seller shop profiles with moderation status — approve/suspend via the Shops (Moderate) operations page.',
     fetcher: (p) => api.amsShops(p.search).then((r) => ({ data: r.data as Row[], total: r.total })),
     searchable: true,
+    clientFilter: true,
+    filters: [
+      { key: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'pending', label: 'Pending' }] },
+      { key: 'created', label: 'Created', type: 'date', field: 'createdAt' },
+    ],
     columns: [
       { key: 'shopName', label: 'Shop', render: (u: Row) => <span className="font-semibold text-slate-900">{s(u.shopName)}</span> },
       { key: 'ownerName', label: 'Owner', render: (u) => s(u.ownerName) },
@@ -159,6 +200,11 @@ export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
     description: 'Product enquiries from buyers across all AMS shops.',
     fetcher: (p) => api.amsList('enquiries', p.search).then((r) => ({ data: r.data as Row[], total: r.total })),
     searchable: true,
+    clientFilter: true,
+    filters: [
+      { key: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'responded', label: 'Responded' }] },
+      { key: 'created', label: 'Date', type: 'date', field: 'createdAt' },
+    ],
     columns: [
       { key: 'id', label: 'Enquiry', render: (r: Row) => <span className="font-semibold text-slate-900">{s(r.id)}</span> },
       { key: 'createdAt', label: 'Date', render: (r) => fmtDate(s(r.createdAt)) },
@@ -175,6 +221,21 @@ export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
     description: 'Quotations issued by AMS shops to buyers.',
     fetcher: (p) => api.amsList('quotations', p.search).then((r) => ({ data: r.data as Row[], total: r.total })),
     searchable: true,
+    clientFilter: true,
+    filters: [
+      {
+        key: 'status',
+        label: 'Status',
+        options: [{ value: 'sent', label: 'Sent' }, { value: 'accepted', label: 'Accepted' }, { value: 'expired', label: 'Expired' }],
+        match: (r) => {
+          const until = String(r.validUntil ?? '').slice(0, 10);
+          if (until && until < new Date().toISOString().slice(0, 10)) return 'expired';
+          return String(r.status ?? '');
+        },
+      },
+      { key: 'created', label: 'Date', type: 'date', field: 'createdAt' },
+      { key: 'amount', label: 'Amount (₹)', type: 'amount', field: 'totalPaisa', divideBy: 100 },
+    ],
     columns: [
       { key: 'id', label: 'Quote', render: (r: Row) => <span className="font-semibold text-slate-900">{s(r.id)}</span> },
       { key: 'createdAt', label: 'Date', render: (r) => fmtDate(s(r.createdAt)) },
@@ -192,6 +253,11 @@ export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
     description: 'Stock movement ledger (in / out / adjust) across AMS shops.',
     fetcher: (p) => api.amsList('stock', p.search).then((r) => ({ data: r.data as Row[], total: r.total })),
     searchable: true,
+    clientFilter: true,
+    filters: [
+      { key: 'kind', label: 'Kind', options: [{ value: 'in', label: 'In' }, { value: 'out', label: 'Out' }, { value: 'adjust', label: 'Adjust' }] },
+      { key: 'created', label: 'Date', type: 'date', field: 'createdAt' },
+    ],
     columns: [
       { key: 'id', label: 'Entry', render: (r: Row) => <span className="font-semibold text-slate-900">{s(r.id)}</span> },
       { key: 'createdAt', label: 'Date', render: (r) => fmtDate(s(r.createdAt)) },
@@ -209,6 +275,22 @@ export const AMS_CONFIGS: Record<string, AmsFeatureConfig> = {
     description: 'Coupons and discount codes issued by AMS shops.',
     fetcher: (p) => api.amsList('offers', p.search).then((r) => ({ data: r.data as Row[], total: r.total })),
     searchable: true,
+    clientFilter: true,
+    filters: [
+      {
+        key: 'status',
+        label: 'Status',
+        options: [{ value: 'active', label: 'Active' }, { value: 'expired', label: 'Expired' }],
+        match: (r) => {
+          const today = new Date().toISOString().slice(0, 10);
+          const from = String(r.validFrom ?? '').slice(0, 10);
+          const until = String(r.validUntil ?? '').slice(0, 10);
+          return (!from || from <= today) && Boolean(until) && until >= today ? 'active' : 'expired';
+        },
+      },
+      { key: 'valid', label: 'Valid until', type: 'date', field: 'validUntil' },
+      { key: 'discount', label: 'Flat off (₹)', type: 'amount', field: 'discountPaisa', divideBy: 100 },
+    ],
     columns: [
       { key: 'code', label: 'Code', render: (r: Row) => <span className="font-semibold text-slate-900">{s(r.code)}</span> },
       { key: 'sellerName', label: 'Shop', render: (r) => s(r.sellerName) || '—' },
@@ -297,13 +379,51 @@ export default function PersonaFeaturePage() {
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(total, page * pageSize);
 
+  const dayOf = (v: unknown): string => {
+    if (typeof v === 'number') {
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    }
+    return String(v ?? '').slice(0, 10);
+  };
+
+  const rowMatchesFeatureFilters = (r: Row): boolean =>
+    (config?.filters ?? []).every((f) => {
+      if (f.type === 'date') {
+        const from = filters[`${f.key}_from`] ?? '';
+        const to = filters[`${f.key}_to`] ?? '';
+        if (!from && !to) return true;
+        const day = dayOf(r[f.field ?? f.key]);
+        if (!day) return false;
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        return true;
+      }
+      if (f.type === 'amount') {
+        const from = Number(filters[`${f.key}_from`]);
+        const to = Number(filters[`${f.key}_to`]);
+        if (Number.isNaN(from) && Number.isNaN(to)) return true;
+        const raw = r[f.field ?? f.key];
+        const val = typeof raw === 'number' ? raw / (f.divideBy ?? 1) : NaN;
+        if (Number.isNaN(val)) return false;
+        if (!Number.isNaN(from) && val < from) return false;
+        if (!Number.isNaN(to) && val > to) return false;
+        return true;
+      }
+      const want = (filters[f.key] ?? '').toLowerCase();
+      if (!want) return true;
+      const actual = (f.match ? f.match(r) : String(r[f.field ?? f.key] ?? '')).toLowerCase();
+      return actual === want;
+    });
+
   const searchedRows = search.trim() ? rows.filter((r) => rowMatchesSearch(r, search.trim().toLowerCase())) : rows;
+  const filteredRows = config?.clientFilter ? searchedRows.filter(rowMatchesFeatureFilters) : searchedRows;
   const displayRows = sortKey
-    ? [...searchedRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
-    : searchedRows;
+    ? [...filteredRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
+    : filteredRows;
 
   const tableColumns: Column<Row>[] = [
-    ...config.columns.map((c) => ({ ...c, sortable: true, render: c.render ?? ((r: Row) => cell(r, c.key, c.kind ?? 'text')) })),
+    ...config.columns.map((c) => ({ ...c, sortable: true, render: c.render ?? ((r: Row) => cell(r, c.key, 'text')) })),
     {
       key: '__details',
       label: 'Details',
@@ -374,7 +494,29 @@ export default function PersonaFeaturePage() {
           />
         )}
         {config.filters?.map((f) => {
-          const options = config.dynamicFilterOptions?.[f.key]?.(categories) ?? f.options;
+          if (f.type === 'date' || f.type === 'amount') {
+            return (
+              <span key={f.key} className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+                {f.label}
+                <input
+                  type={f.type}
+                  value={filters[`${f.key}_from`] ?? ''}
+                  onChange={(e) => { setFilters((prev) => ({ ...prev, [`${f.key}_from`]: e.target.value })); setPage(1); }}
+                  className="input-field !w-32 !py-1.5 text-xs"
+                  aria-label={`${f.label} from`}
+                />
+                <span className="text-slate-400">to</span>
+                <input
+                  type={f.type}
+                  value={filters[`${f.key}_to`] ?? ''}
+                  onChange={(e) => { setFilters((prev) => ({ ...prev, [`${f.key}_to`]: e.target.value })); setPage(1); }}
+                  className="input-field !w-32 !py-1.5 text-xs"
+                  aria-label={`${f.label} to`}
+                />
+              </span>
+            );
+          }
+          const options = config.dynamicFilterOptions?.[f.key]?.(categories) ?? f.options ?? [];
           return (
             <select
               key={f.key}
@@ -408,7 +550,11 @@ export default function PersonaFeaturePage() {
           </select>
         </label>
         <span className="ml-auto text-xs text-slate-400">
-          {total === 0 ? '0 rows' : `${fmtNum(rangeStart)}–${fmtNum(rangeEnd)} of ${fmtNum(total)}`}
+          {config.paginated
+            ? total === 0
+              ? '0 rows'
+              : `${fmtNum(rangeStart)}–${fmtNum(rangeEnd)} of ${fmtNum(total)}`
+            : `${fmtNum(filteredRows.length)} ${filteredRows.length === 1 ? 'row' : 'rows'}`}
         </span>
       </div>
 

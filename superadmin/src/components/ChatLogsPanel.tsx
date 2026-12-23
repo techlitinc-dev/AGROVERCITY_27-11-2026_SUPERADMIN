@@ -18,12 +18,6 @@ type PendingAction =
   | { type: 'mute'; party: ChatParty; mute: boolean }
   | { type: 'export'; room: ChatRoom };
 
-const ACTION_TITLES: Record<PendingAction['type'], string> = {
-  seal: 'Room moderation',
-  mute: 'Chat mute moderation',
-  export: 'Export chat log',
-};
-
 function ActionReasonModal({
   action,
   onClose,
@@ -238,10 +232,13 @@ function ChatThreadModal({
 export default function ChatLogsPanel({
   userId = '',
   onlyFarmers = false,
+  partyPersona = '',
   compact = false,
 }: {
   userId?: string;
   onlyFarmers?: boolean;
+  /** Scope to rooms where either party has this persona (hides the persona dropdown). */
+  partyPersona?: string;
   compact?: boolean;
 }) {
   const [data, setData] = useState<ChatRoomsResponse | null>(null);
@@ -260,13 +257,13 @@ export default function ChatLogsPanel({
     if (!silent) setLoading(true);
     setError(null);
     try {
-      setData(await chatApi.rooms({ userId, onlyFarmers, persona, kind, sealed, search, page, pageSize }));
+      setData(await chatApi.rooms({ userId, onlyFarmers, partyPersona, persona, kind, sealed, search, page, pageSize }));
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not load chat logs.');
     } finally {
       setLoading(false);
     }
-  }, [userId, onlyFarmers, persona, kind, sealed, search, page, pageSize]);
+  }, [userId, onlyFarmers, partyPersona, persona, kind, sealed, search, page, pageSize]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), search ? 300 : 0);

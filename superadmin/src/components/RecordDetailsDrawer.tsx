@@ -5,7 +5,7 @@ import { fmtNum } from '../lib/exporters';
 
 export interface DetailField {
   key: string;
-  label: string;
+  label: ReactNode;
   kind?: string;
 }
 
@@ -178,7 +178,7 @@ export default function RecordDetailsDrawer({ row, title, subtitle, fields = [],
   const { primaryFields, extraScalars, nestedFields, matchedLots, matchCount } = useMemo(() => {
     if (!row) return { primaryFields: [], extraScalars: [], nestedFields: [], matchedLots: [], matchCount: null };
     const seen = new Set<string>(['matchedLots', 'currentMatchCount']);
-    const primary: { key: string; label: string; kind?: string; value: unknown }[] = [];
+    const primary: { key: string; label: ReactNode; kind?: string; value: unknown }[] = [];
     for (const f of fields) {
       if (f.key === '__actions' || seen.has(f.key)) continue;
       if (f.key in row || (f.key === '_user' && row._user)) {
@@ -192,8 +192,8 @@ export default function RecordDetailsDrawer({ row, title, subtitle, fields = [],
         primary.push({ ...f, value: `${s(row.pickup ?? row.consignor) || '—'} → ${s(row.drop ?? row.consignee) || '—'}` });
       }
     }
-    const extra: { key: string; label: string; value: unknown }[] = [];
-    const nested: { key: string; label: string; value: unknown }[] = [];
+    const extra: { key: string; label: ReactNode; value: unknown }[] = [];
+    const nested: { key: string; label: ReactNode; value: unknown }[] = [];
     for (const [k, v] of Object.entries(row)) {
       if (seen.has(k)) continue;
       if (v && typeof v === 'object') {

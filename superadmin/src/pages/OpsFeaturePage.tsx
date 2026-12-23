@@ -6,6 +6,7 @@ import Modal from '../components/Modal';
 import CourseDetailDrawer from '../components/CourseDetailDrawer';
 import { opsApi, ApiClientError, type OpsAction, type OpsFeature } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
+import { rowMatchesSearch } from '../lib/tableCells';
 
 type Row = Record<string, unknown>;
 
@@ -364,6 +365,7 @@ export default function OpsFeaturePage() {
   const feature = useMemo(() => features?.find((f) => f.key === featureKey) ?? null, [features, featureKey]);
 
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -377,7 +379,9 @@ export default function OpsFeaturePage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await opsApi.rows(feature.key, { page: 1, pageSize: 100, ...filters });
+      // Only `status` is meaningful upstream; other filters apply client-side
+      // over the full (paged) result set.
+      const res = await opsApi.rows(feature.key, { page: 1, pageSize: 100, status: filters.status ?? '' });
       setRows(res.rows);
       setTotal(res.total);
     } catch (err) {
@@ -385,10 +389,11 @@ export default function OpsFeaturePage() {
     } finally {
       setLoading(false);
     }
-  }, [feature, filters]);
+  }, [feature, filters.status]);
 
   useEffect(() => {
     setFilters({});
+    setSearch('');
     setCourseRow(null);
   }, [featureKey]);
 
@@ -434,6 +439,34 @@ export default function OpsFeaturePage() {
 
   const createActions = feature.actions.filter((a) => a.creates);
 
+  // Search + filters (AND), client-side over the full fetched set. Select
+  // filters with no configured options derive their choices from the rows.
+  const dayOf = (v: unknown): string => String(v ?? '').slice(0, 10);
+  const visible = rows.filter((r) => {
+    for (const f of feature.filters) {
+      if ((f.kind ?? 'select') === 'date') {
+        const from = filters[`${f.param}_from`] ?? '';
+        const to = filters[`${f.param}_to`] ?? '';
+        if (!from && !to) continue;
+        const day = dayOf(r[f.field ?? f.param]);
+        if (!day || (from && day < from) || (to && day > to)) return false;
+      } else {
+        const want = (filters[f.param] ?? '').toLowerCase();
+        if (want && String(r[f.param] ?? '').toLowerCase() !== want) return false;
+      }
+    }
+    const needle = search.trim().toLowerCase();
+    if (needle && !rowMatchesSearch(r, needle)) return false;
+    return true;
+  });
+  const dynamicOptions = (f: (typeof feature.filters)[number]): { value: string; label: string }[] => {
+    if (f.options.length) return f.options;
+    const values = [...new Set(rows.map((r) => String(r[f.param] ?? '')).filter(Boolean))].sort();
+    return values.map((v) => ({ value: v, label: v }));
+  };
+
+  const hasActiveFilters = search.trim() !== '' || Object.values(filters).some(Boolean);
+
   return (
     <div className="animate-fade-in space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -460,28 +493,67 @@ export default function OpsFeaturePage() {
       )}
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
-        {feature.filters.map((f) => (
-          <select
-            key={f.param}
-            value={filters[f.param] ?? ''}
-            onChange={(e) => setFilters((prev) => ({ ...prev, [f.param]: e.target.value }))}
-            className="input-field !w-44"
-          >
-            <option value="">{f.label}: all</option>
-            {f.options.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        ))}
+        {feature.search && (
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search all fields…"
+            className="input-field !w-60"
+            aria-label="Search rows"
+          />
+        )}
+        {feature.filters.map((f) =>
+          (f.kind ?? 'select') === 'date' ? (
+            <span key={f.param} className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+              {f.label}
+              <input
+                type="date"
+                value={filters[`${f.param}_from`] ?? ''}
+                onChange={(e) => setFilters((prev) => ({ ...prev, [`${f.param}_from`]: e.target.value }))}
+                className="input-field !w-32 !py-1.5 text-xs"
+                aria-label={`${f.label} from`}
+              />
+              <span className="text-slate-400">to</span>
+              <input
+                type="date"
+                value={filters[`${f.param}_to`] ?? ''}
+                onChange={(e) => setFilters((prev) => ({ ...prev, [`${f.param}_to`]: e.target.value }))}
+                className="input-field !w-32 !py-1.5 text-xs"
+                aria-label={`${f.label} to`}
+              />
+            </span>
+          ) : (
+            <select
+              key={f.param}
+              value={filters[f.param] ?? ''}
+              onChange={(e) => setFilters((prev) => ({ ...prev, [f.param]: e.target.value }))}
+              className="input-field !w-44"
+              aria-label={`Filter by ${f.label}`}
+            >
+              <option value="">{f.label}: all</option>
+              {dynamicOptions(f).map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          ),
+        )}
+        {hasActiveFilters && (
+          <button type="button" onClick={() => { setFilters({}); setSearch(''); }} className="btn-ghost !py-1.5 text-xs">
+            Clear
+          </button>
+        )}
         <span className="ml-auto text-xs text-slate-400">
-          {fmtNum(rows.length)} row(s) on this page{total !== null ? ` · ${fmtNum(total)} total` : ''}
+          {visible.length === rows.length
+            ? `${fmtNum(rows.length)} row(s)${total !== null && total !== rows.length ? ` · ${fmtNum(total)} total` : ''}`
+            : `${fmtNum(visible.length)} of ${fmtNum(rows.length)} shown`}
         </span>
       </div>
 
       <div className="card p-5">
         <DataTable
           columns={columns}
-          rows={rows}
+          rows={visible}
           rowKey={(r) => (rowId(r, feature) || JSON.stringify(r)).slice(0, 48)}
           loading={loading}
           error={error}

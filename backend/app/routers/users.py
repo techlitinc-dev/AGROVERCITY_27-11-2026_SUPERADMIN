@@ -710,8 +710,32 @@ async def _kyc_status_matches(client, headers, user_id: str, expected: str) -> b
 
 @router.get("/kyc/queue")
 async def kyc_queue(request: Request):
-    params = {k: v for k, v in request.query_params.items() if k in ("status", "page", "pageSize")}
-    return await _proxy(request, "GET", "/v1/admin/kyc/queue", params=params or None)
+    status = request.query_params.get("status") or ""
+    client = get_http(request)
+    headers = pass_through_headers(request)
+    # Page through the whole queue so search/filters cover every entry.
+    merged: list = []
+    page = 1
+    while page <= 20:
+        params = {"page": page, "pageSize": 100}
+        if status:
+            params["status"] = status
+        upstream = await client.get("/v1/admin/kyc/queue", params=params, headers=headers)
+        if upstream.status_code >= 400:
+            return Response(
+                content=upstream.content,
+                status_code=upstream.status_code,
+                media_type=upstream.headers.get("content-type", "application/json"),
+            )
+        payload = upstream.json()
+        batch = payload.get("data") if isinstance(payload, dict) else None
+        batch = [r for r in (batch or []) if isinstance(r, dict)]
+        merged.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(merged) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return {"data": merged, "total": len(merged)}
 
 
 class KycVerifyIn(BaseModel):

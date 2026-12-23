@@ -6,6 +6,7 @@ KPIs per doc/04-personas/04-07-milk-vendor.md.
 """
 
 from datetime import datetime, timedelta, timezone
+import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -63,6 +64,24 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset.
+
+    pageSize stays at 100 — the upstream milk-vendor endpoints validate le=100."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=100, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
 def _litres(row: dict) -> float:
     ml = row.get("quantityMilliLitres") or row.get("quantityLitres") or 0
     try:
@@ -111,9 +130,12 @@ async def overview(request: Request):
 async def bills_payments(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/bills", status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/bills", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/bills", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/bills"),
+    )
+    if status:
+        rows = [b for b in rows if status.lower() in str(b.get("status") or "").lower()]
     month = [b for b in wide if str(b.get("createdAt", "")).startswith(_this_month())]
     paid = [b for b in month if str(b.get("status", "")).lower() in ("paid", "settled")]
 
@@ -130,19 +152,24 @@ async def bills_payments(request: Request, status: str = "", page: int = 1, page
             "collectionPct": round(collected / total * 100) if total else 0,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/clients")
-async def clients(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def clients(request: Request, status: str = "", shift: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/clients", status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/clients", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/clients", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/clients"),
+    )
+    if status:
+        rows = [c for c in rows if status.lower() in str(c.get("status") or "").lower()]
+    if shift:
+        rows = [c for c in rows if shift.lower() in str(c.get("shift") or "").lower()]
     return {
         "kpis": {
             "total": len(wide),
@@ -151,43 +178,50 @@ async def clients(request: Request, status: str = "", page: int = 1, pageSize: i
             "new30d": sum(1 for c in wide if _in_last_days(c.get("createdAt"), 30)),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/customer-passbook")
-async def customer_passbook(request: Request, page: int = 1, pageSize: int = 50):
+async def customer_passbook(request: Request, type: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/payments", page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/payments", page=1, pageSize=100))
-    advances = [p for p in wide if str(p.get("type", "")).lower() in ("advance", "advancepayment") or p.get("isAdvance")]
-    active_clients = _rows(await _get(client, headers, "/v1/admin/milk-vendor/clients", status="active", page=1, pageSize=100))
+    all_rows, _active_clients = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/payments"),
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/clients", {"status": "active"}),
+    )
+    rows = all_rows
+    if type:
+        rows = [p for p in rows if type.lower() in str(p.get("type") or "").lower()]
+    if status:
+        rows = [p for p in rows if status.lower() in str(p.get("status") or "").lower()]
+    advances = [p for p in all_rows if str(p.get("type", "")).lower() in ("advance", "advancepayment") or p.get("isAdvance")]
     return {
         "kpis": {
-            "entries30d": sum(1 for p in wide if _in_last_days(p.get("createdAt"), 30)),
+            "entries30d": sum(1 for p in all_rows if _in_last_days(p.get("createdAt"), 30)),
             "advanceBalance": round(sum(float(p.get("amountPaisa") or 0) for p in advances) / 100, 0),
-            "avgDailyEntries": round(len(wide) / 30, 1) if wide else 0,
+            "avgDailyEntries": round(len(all_rows) / 30, 1) if all_rows else 0,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/delivery-analytics")
-async def delivery_analytics(request: Request, page: int = 1, pageSize: int = 50):
+async def delivery_analytics(request: Request, shift: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/deliveries", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/deliveries", page=1, pageSize=100))
+    rows = await _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/deliveries")
+    if shift:
+        rows = [d for d in rows if shift.lower() in str(d.get("shift") or "").lower()]
+    if status:
+        rows = [d for d in rows if status.lower() in str(d.get("status") or "").lower()]
     today = _today()
-    today_rows = [d for d in wide if str(d.get("deliveryDate", "")) == today]
+    today_rows = [d for d in rows if str(d.get("deliveryDate", "")) == today]
     delivered = [d for d in today_rows if str(d.get("status", "")).lower() == "delivered"]
     return {
         "kpis": {
@@ -197,42 +231,45 @@ async def delivery_analytics(request: Request, page: int = 1, pageSize: int = 50
             "avgRouteTime": None,  # upstream does not record per-route timings
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/milk-rates")
-async def milk_rates(request: Request, page: int = 1, pageSize: int = 50):
+async def milk_rates(request: Request, milkType: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/rates", page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/rates", page=1, pageSize=100))
-    fats = [float(r.get("fatPercent") or 0) for r in wide if r.get("fatPercent")]
-    snfs = [float(r.get("snfPercent") or 0) for r in wide if r.get("snfPercent")]
+    rows = await _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/rates")
+    if milkType:
+        rows = [r for r in rows if milkType.lower() in str(r.get("milkType") or "").lower()]
+    fats = [float(r.get("fatPercent") or 0) for r in rows if r.get("fatPercent")]
+    snfs = [float(r.get("snfPercent") or 0) for r in rows if r.get("snfPercent")]
     return {
         "kpis": {
-            "rateCards": len(wide),
+            "rateCards": len(rows),
             "avgFat": round(sum(fats) / len(fats), 1) if fats else None,
             "avgSnf": round(sum(snfs) / len(snfs), 1) if snfs else None,
-            "changes30d": sum(1 for r in wide if _in_last_days(r.get("updatedAt") or r.get("effectiveFrom"), 30)),
+            "changes30d": sum(1 for r in rows if _in_last_days(r.get("updatedAt") or r.get("effectiveFrom"), 30)),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/monthly-billing")
-async def monthly_billing(request: Request, page: int = 1, pageSize: int = 50):
+async def monthly_billing(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/bills", page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/bills", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/bills"),
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/bills"),
+    )
+    if status:
+        rows = [b for b in rows if status.lower() in str(b.get("status") or "").lower()]
 
     def _cycle(b: dict) -> str:
         return str(b.get("periodMonth") or str(b.get("createdAt", ""))[:7] or "—")
@@ -253,19 +290,26 @@ async def monthly_billing(request: Request, page: int = 1, pageSize: int = 50):
             "disputed": sum(1 for s in statuses if "dispute" in s),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/punch-sheet")
-async def punch_sheet(request: Request, date: str = "", page: int = 1, pageSize: int = 50):
+async def punch_sheet(request: Request, date: str = "", shift: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/deliveries", date=date, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/milk-vendor/deliveries", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/deliveries", {"date": date}),
+        _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/deliveries"),
+    )
+    if date:
+        rows = [d for d in rows if str(d.get("deliveryDate", "")) == date]
+    if shift:
+        rows = [d for d in rows if shift.lower() in str(d.get("shift") or "").lower()]
+    if status:
+        rows = [d for d in rows if status.lower() in str(d.get("status") or "").lower()]
     today = _today()
     today_rows = [d for d in wide if str(d.get("deliveryDate", "")) == today]
     punched = [d for d in today_rows if str(d.get("status", "")).lower() == "delivered"]
@@ -277,19 +321,22 @@ async def punch_sheet(request: Request, date: str = "", page: int = 1, pageSize:
             "corrections": sum(1 for d in wide if d.get("corrections")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/todays-schedule")
-async def todays_schedule(request: Request, page: int = 1, pageSize: int = 50):
+async def todays_schedule(request: Request, shift: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
     today = _today()
-    payload = await _get(client, headers, "/v1/admin/milk-vendor/deliveries", date=today, page=page, pageSize=pageSize)
-    rows = _rows(payload)
+    rows = await _fetch_all_pages(client, headers, "/v1/admin/milk-vendor/deliveries", {"date": today})
+    if shift:
+        rows = [d for d in rows if shift.lower() in str(d.get("shift") or "").lower()]
+    if status:
+        rows = [d for d in rows if status.lower() in str(d.get("status") or "").lower()]
     done = [d for d in rows if str(d.get("status", "")).lower() == "delivered"]
     return {
         "kpis": {
@@ -300,7 +347,7 @@ async def todays_schedule(request: Request, page: int = 1, pageSize: int = 50):
             "delayed": sum(1 for d in done if d.get("delayed")),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }

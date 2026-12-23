@@ -25,10 +25,6 @@ const MANDI_COLS: ModuleViewConfig['columns'] = [
   { key: 'status', label: 'Status', kind: 'badge' },
 ];
 
-const STATUS_FILTER: ModuleViewConfig['filters'] = [
-  { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }] },
-];
-
 export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
   'ai-crop-plan': {
     title: 'AI Crop Plan',
@@ -49,9 +45,13 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'areaAcres', label: 'Land (acres)', kind: 'num' },
       { key: 'stage', label: 'Plan status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions' },
     filters: [
-      { param: 'crop', label: 'Crop (type to filter upstream)', options: [] },
+      { param: 'crop', label: 'Crop', options: [] },
       { param: 'season', label: 'Season', options: [{ value: 'kharif', label: 'Kharif' }, { value: 'rabi', label: 'Rabi' }, { value: 'zaid', label: 'Zaid' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'area', label: 'Area (acres)', type: 'amount', field: 'areaAcres', options: [] },
     ],
   },
   'ai-doctor': {
@@ -71,7 +71,12 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'confidence', label: 'Confidence', kind: 'pct' },
       { key: 'lowConfidence', label: 'Flag', kind: 'badge' },
     ],
-    filters: [],
+    filters: [
+      { param: 'flag', label: 'Flag', options: [{ value: 'true', label: 'Low confidence' }, { value: 'false', label: 'OK' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'confidence', label: 'Confidence %', type: 'amount', field: 'confidence', options: [] },
+    ],
   },
   'book-vehicle': {
     title: 'Book Vehicle',
@@ -94,6 +99,9 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'requested', label: 'Requested' }, { value: 'accepted', label: 'Accepted' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'fare', label: 'Fare (₹)', type: 'amount', field: 'fare', options: [] },
     ],
   },
   'mandi-prices': {
@@ -107,7 +115,14 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'mover', label: '7d mover' },
     ],
     columns: MANDI_COLS,
-    filters: STATUS_FILTER,
+    dynamicFilterOptions: { crop: 'cropOptions' },
+    filters: [
+      { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }] },
+      { param: 'crop', label: 'Crop', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'price', label: 'Modal (₹/q)', type: 'amount', field: 'modalPrice', options: [] },
+    ],
   },
   connections: {
     title: 'My Connections',
@@ -117,6 +132,8 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
     columns: CONNECTION_COLS,
     filters: [
       { param: 'persona', label: 'Counterpart', options: [{ value: 'broker', label: 'Vyapari' }, { value: 'transporter', label: 'Transporter' }, { value: 'seller', label: 'Seller' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   crops: {
@@ -146,6 +163,11 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'deleted', label: 'Deleted' }] },
       { param: 'stage', label: 'Stage', options: [{ value: 'growing', label: 'Growing' }, { value: 'harvested', label: 'Harvested' }] },
+      { param: 'season', label: 'Season', options: [{ value: 'kharif', label: 'Kharif' }, { value: 'rabi', label: 'Rabi' }, { value: 'zaid', label: 'Zaid' }] },
+      { param: 'source', label: 'Source', options: [{ value: 'planner', label: 'AI Plan' }, { value: 'manual', label: 'Manual' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'area', label: 'Area (acres)', type: 'amount', field: 'areaAcres', options: [] },
     ],
   },
   produce: {
@@ -178,6 +200,10 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'pending_review', label: 'Pending review' }, { value: 'sold', label: 'Sold' }, { value: 'withdrawn', label: 'Withdrawn' }, { value: 'rejected', label: 'Rejected' }, { value: 'taken_down', label: 'Taken down' }, { value: 'cancelled', label: 'Cancelled' }] },
       { param: 'crop', label: 'Crop', options: [] },
       { param: 'grade', label: 'Grade', options: [{ value: 'A', label: 'Grade A' }, { value: 'B', label: 'Grade B' }, { value: 'C', label: 'Grade C' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'qty', label: 'Qty (q)', type: 'amount', field: 'quantityQuintals', options: [] },
+      { param: 'rate', label: 'Expected rate (₹/q)', type: 'amount', field: 'expectedRate', options: [] },
     ],
   },
   'rent-land': {
@@ -200,6 +226,10 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'accepted', label: 'Accepted' }, { value: 'declined', label: 'Declined' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'rent', label: 'Rent (₹)', type: 'amount', field: 'offeredRentRupees', options: [] },
+      { param: 'tenure', label: 'Tenure (months)', type: 'amount', field: 'durationMonths', options: [] },
     ],
   },
   'rent-machinery': {
@@ -250,6 +280,8 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open request' }, { value: 'closed', label: 'Closed request' }, { value: 'pending', label: 'Pending booking' }, { value: 'accepted', label: 'Active booking' }, { value: 'completed', label: 'Completed booking' }, { value: 'cancelled', label: 'Cancelled' }] },
       { param: 'machineType', label: 'Machine type', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   'vyapari-requirements': {
@@ -272,8 +304,14 @@ export const FARMER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'responses', label: 'Responses', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'applicationsReceived', label: 'Applications received' }, { value: 'fulfilled', label: 'Fulfilled' }] },
+      { param: 'crop', label: 'Crop', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'budget', label: 'Budget (₹)', type: 'amount', field: 'maxPrice', options: [] },
+      { param: 'qty', label: 'Qty', type: 'amount', field: 'quantity', options: [] },
     ],
   },
 };

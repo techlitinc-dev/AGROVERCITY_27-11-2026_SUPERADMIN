@@ -6,6 +6,7 @@ KPIs per doc/04-personas/04-08-transporter.md.
 """
 
 from datetime import datetime, timedelta, timezone
+import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -62,6 +63,29 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset.
+
+    pageSize stays at 100 — the upstream transport endpoints validate le=100."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=100, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
+def _options(rows: list[dict], key: str) -> list[dict]:
+    values = sorted({str(r.get(key) or "").strip() for r in rows if str(r.get(key) or "").strip()})
+    return [{"value": v, "label": v} for v in values]
+
+
 def _status(row) -> str:
     return str(row.get("status", "")).lower()
 
@@ -98,8 +122,7 @@ async def overview(request: Request):
 async def bilty(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/bookings", page=page, pageSize=min(pageSize, 100))
-    bookings = _rows(payload)
+    bookings = await _fetch_all_pages(client, headers, "/v1/admin/transport/bookings")
     rows = []
     for b in bookings:
         wb = b.get("weighbridgeSlip") or {}
@@ -127,8 +150,8 @@ async def bilty(request: Request, status: str = "", page: int = 1, pageSize: int
         },
         "rows": rows,
         "total": len(rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -136,9 +159,12 @@ async def bilty(request: Request, status: str = "", page: int = 1, pageSize: int
 async def booking_requests(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/bookings", status=status or None, page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/transport/bookings", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/transport/bookings", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/bookings"),
+    )
+    if status:
+        rows = [b for b in rows if status.lower() in str(b.get("status") or "").lower()]
     return {
         "kpis": {
             "pending": sum(1 for b in wide if _status(b) in ("requested", "pending")),
@@ -147,19 +173,24 @@ async def booking_requests(request: Request, status: str = "", page: int = 1, pa
             "expired": sum(1 for b in wide if _status(b) == "expired"),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/load-board")
-async def load_board(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
+async def load_board(request: Request, status: str = "", goods: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/load-board", status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/transport/load-board", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/transport/load-board", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/load-board"),
+    )
+    if status:
+        rows = [r for r in rows if status.lower() in str(r.get("status") or "").lower()]
+    if goods:
+        rows = [r for r in rows if goods.lower() in str(r.get("goods") or "").lower()]
     matched = [r for r in wide if _status(r) in ("matched", "assigned")]
     return {
         "kpis": {
@@ -169,9 +200,10 @@ async def load_board(request: Request, status: str = "", page: int = 1, pageSize
             "avgMatchTime": None,  # upstream does not record match timestamps
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "goodsOptions": _options(wide, "goods"),
     }
 
 
@@ -179,8 +211,7 @@ async def load_board(request: Request, status: str = "", page: int = 1, pageSize
 async def live_trips(request: Request, liveOnly: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/bookings", page=page, pageSize=min(pageSize, 100))
-    bookings = _rows(payload)
+    bookings = await _fetch_all_pages(client, headers, "/v1/admin/transport/bookings")
     rows = []
     for b in bookings:
         waypoints = b.get("waypointsLog") or []
@@ -203,9 +234,9 @@ async def live_trips(request: Request, liveOnly: str = "", page: int = 1, pageSi
             "avgTripHours": round(sum(durations) / len(durations), 1) if durations else None,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -213,9 +244,12 @@ async def live_trips(request: Request, liveOnly: str = "", page: int = 1, pageSi
 async def connections(request: Request, persona: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/vyapari/connections", persona=persona or "transporter", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections", {"persona": persona or "transporter"}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections"),
+    )
+    if persona:
+        rows = [r for r in rows if persona.lower() in str(r.get("targetPersona") or "").lower()]
     by_persona: dict[str, int] = {}
     for r in wide:
         key = str(r.get("targetPersona") or "—")
@@ -228,8 +262,8 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
         },
         "rows": rows,
         "total": len(rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -237,13 +271,14 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
 async def trip_pnl(request: Request, sign: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/trip-pnl", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/transport/trip-pnl"),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/trip-pnl"),
+    )
     if sign == "profit":
         rows = [r for r in rows if (r.get("profitRupees") or 0) > 0]
     elif sign == "loss":
         rows = [r for r in rows if (r.get("profitRupees") or 0) < 0]
-    wide = _rows(await _get(client, headers, "/v1/admin/transport/trip-pnl", page=1, pageSize=100))
     with_pnl = [r for r in wide if _in_last_days(r.get("createdAt"), 30)]
     profitable = [r for r in with_pnl if (r.get("profitRupees") or 0) > 0]
     return {
@@ -254,9 +289,9 @@ async def trip_pnl(request: Request, sign: str = "", page: int = 1, pageSize: in
             "totalExpense": round(sum(float(r.get("expenseTotalRupees") or 0) for r in with_pnl), 0),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -304,10 +339,11 @@ async def vehicles_drivers(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    vehicles_payload = await _get(client, headers, "/v1/admin/transport/vehicles", status=status, page=page, pageSize=min(pageSize, 100))
-    drivers_payload = await _get(client, headers, "/v1/admin/transport/drivers", page=page, pageSize=min(pageSize, 100))
-    wide_v = _rows(await _get(client, headers, "/v1/admin/transport/vehicles", page=1, pageSize=100))
-    wide_d = _rows(await _get(client, headers, "/v1/admin/transport/drivers", page=1, pageSize=100))
+    wide_v, wide_d, vehicles_raw = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/transport/vehicles"),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/drivers"),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/vehicles", {"status": status}),
+    )
 
     def _enrich_vehicle(v: dict) -> dict:
         return {
@@ -335,13 +371,14 @@ async def vehicles_drivers(
 
     all_vehicles = [_enrich_vehicle(v) for v in wide_v]
     all_drivers = [_enrich_driver(d) for d in wide_d]
-    vehicles = [_enrich_vehicle(v) for v in _rows(vehicles_payload)]
-    drivers = [_enrich_driver(d) for d in _rows(drivers_payload)]
+    vehicles = [_enrich_vehicle(v) for v in vehicles_raw]
+    drivers = list(all_drivers)
+    if status:
+        vehicles = [v for v in vehicles if status.lower() in str(v.get("docStatus") or "").lower()]
 
     if vehicleType:
         needle = vehicleType.lower()
         vehicles = [v for v in vehicles if needle in str(v.get("type") or "").lower()]
-        all_vehicles = [v for v in all_vehicles if needle in str(v.get("type") or "").lower()]
     if availability == "available":
         vehicles = [v for v in vehicles if v.get("availableNow") is True]
     elif availability == "unavailable":
@@ -368,12 +405,12 @@ async def vehicles_drivers(
             "pendingApproval": sum(1 for v in all_vehicles if v.get("docStatus") not in ("verified", "suspended", "rejected")),
         },
         "rows": vehicles,
-        "total": len(vehicles) if (vehicleType or availability) else vehicles_payload.get("total", len(vehicles)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(vehicles),
+        "page": 1,
+        "pageSize": len(vehicles) or 1,
         "vehicleTypeOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(type_counts.items())],
         "tabsData": {
-            "vehicles": {"rows": vehicles, "total": len(vehicles) if (vehicleType or availability) else vehicles_payload.get("total", len(vehicles))},
-            "drivers": {"rows": drivers, "total": len(drivers) if availability == "suspended" else drivers_payload.get("total", len(drivers))},
+            "vehicles": {"rows": vehicles, "total": len(vehicles)},
+            "drivers": {"rows": drivers, "total": len(drivers)},
         },
     }

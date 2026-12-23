@@ -20,6 +20,9 @@ const BOOKING_KPIS: ModuleViewConfig['kpis'] = [
 
 const STATUS_FILTERS: ModuleViewConfig['filters'] = [
   { param: 'status', label: 'Status', options: [{ value: 'requested', label: 'Requested' }, { value: 'accepted', label: 'Accepted' }, { value: 'enRoute', label: 'In transit' }, { value: 'delivered', label: 'Delivered' }, { value: 'cancelled', label: 'Cancelled' }] },
+  { param: 'date_from', label: 'From date', type: 'date', options: [] },
+  { param: 'date_to', label: 'To date', type: 'date', options: [] },
+  { param: 'fare', label: 'Fare (₹)', type: 'amount', field: 'fare', options: [] },
 ];
 
 export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
@@ -42,6 +45,9 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'status', label: 'Ack', options: [{ value: 'acknowledged', label: 'Acknowledged' }, { value: 'pending', label: 'Pending' }, { value: 'disputed', label: 'Disputed' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'freight', label: 'Freight (₹)', type: 'amount', field: 'fare', options: [] },
     ],
   },
   'booking-requests': {
@@ -70,8 +76,13 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'pickupDate', label: 'Pickup', kind: 'date' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { goods: 'goodsOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'matched', label: 'Matched' }, { value: 'fulfilled', label: 'Fulfilled' }, { value: 'expired', label: 'Expired' }] },
+      { param: 'goods', label: 'Goods', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'budget', label: 'Budget (₹)', type: 'amount', field: 'targetFare', options: [] },
     ],
   },
   'live-trips': {
@@ -96,6 +107,9 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'liveOnly', label: 'View', options: [{ value: 'true', label: 'Live only' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'progress', label: 'Progress %', type: 'amount', field: 'progressPct', options: [] },
     ],
   },
   connections: {
@@ -115,6 +129,8 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'persona', label: 'Counterpart', options: [{ value: 'farmer', label: 'Farmer' }, { value: 'broker', label: 'Vyapari' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   'trip-pnl': {
@@ -137,6 +153,11 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'sign', label: 'Margin', options: [{ value: 'profit', label: 'Profitable' }, { value: 'loss', label: 'Loss-making' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'freight', label: 'Freight (₹)', type: 'amount', field: 'fare', options: [] },
+      { param: 'expense', label: 'Expenses (₹)', type: 'amount', field: 'expenseTotalRupees', options: [] },
+      { param: 'margin', label: 'Margin %', type: 'amount', field: 'marginPct', options: [] },
     ],
   },
   'vehicles-drivers': {
@@ -196,6 +217,8 @@ export const TRANSPORTER_VIEWS: Record<string, ModuleViewConfig> = {
       { param: 'status', label: 'Verification', options: [{ value: 'verified', label: 'Verified' }, { value: 'pending', label: 'Pending approval' }, { value: 'rejected', label: 'Rejected' }, { value: 'suspended', label: 'Suspended' }] },
       { param: 'vehicleType', label: 'Vehicle type', options: [] },
       { param: 'availability', label: 'Availability', options: [{ value: 'available', label: 'Available now' }, { value: 'unavailable', label: 'Not available' }, { value: 'suspended', label: 'Suspended' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
 };

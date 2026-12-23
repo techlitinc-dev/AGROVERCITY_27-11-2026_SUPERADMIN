@@ -61,6 +61,30 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset.
+
+    pageSize stays at 100 — the upstream endpoints used here validate le=100
+    and reject anything larger with a 422."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=100, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
+def _options(rows: list[dict], key: str) -> list[dict]:
+    values = sorted({str(r.get(key) or "").strip() for r in rows if str(r.get(key) or "").strip()})
+    return [{"value": v, "label": v} for v in values]
+
+
 def _diag_text(row: dict) -> str:
     d = row.get("diagnosis")
     if isinstance(d, dict):
@@ -160,15 +184,20 @@ async def overview(request: Request):
 
 
 @router.get("/ai-crop-plan")
-async def ai_crop_plan(request: Request, crop: str = "", page: int = 1, pageSize: int = 50):
+async def ai_crop_plan(request: Request, crop: str = "", season: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/crop-cycles", planner="true", deleted="false", crop=crop, page=page, pageSize=pageSize),
+    rows_raw, wide_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/crop-cycles", {"planner": "true", "deleted": "false", "crop": crop}),
+        _fetch_all_pages(client, headers, "/v1/admin/crop-cycles", {"planner": "true", "deleted": "false"}),
         _user_directory(client, headers),
     )
-    rows = _enrich_crops(_rows(payload), users)
-    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", planner="true", deleted="false", page=1, pageSize=100)), users)
+    rows = _enrich_crops(rows_raw, users)
+    wide = _enrich_crops(wide_raw, users)
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+    if season:
+        rows = [r for r in rows if season.lower() in str(r.get("season") or "").lower()]
     crop_counts: dict[str, int] = {}
     step_counts = []
     for r in wide:
@@ -186,19 +215,24 @@ async def ai_crop_plan(request: Request, crop: str = "", page: int = 1, pageSize
             "avgSteps": round(sum(step_counts) / len(step_counts), 1) if step_counts else None,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": _options(wide, "crop"),
     }
 
 
 @router.get("/ai-doctor")
-async def ai_doctor(request: Request, page: int = 1, pageSize: int = 50):
+async def ai_doctor(request: Request, flag: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/advisory/scans", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/advisory/scans", page=1, pageSize=100))
+    first, wide = await asyncio.gather(
+        _get(client, headers, "/v1/admin/advisory/scans", page=1, pageSize=100),
+        _fetch_all_pages(client, headers, "/v1/admin/advisory/scans"),
+    )
+    if flag in ("true", "false"):
+        want_low = flag == "true"
+        wide = [r for r in wide if (str(r.get("lowConfidence") or "").strip().lower() in ("true", "1", "yes")) is want_low]
     issue_counts: dict[str, int] = {}
     for r in wide:
         issue = _diag_text(r) or "—"
@@ -213,11 +247,11 @@ async def ai_doctor(request: Request, page: int = 1, pageSize: int = 50):
             "photoBasedPct": round(photo_based / len(wide) * 100) if wide else 0,
             "escalationRate": round(escalated / len(wide) * 100) if wide else 0,
         },
-        "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
-        "metrics": payload.get("metrics") or {},
+        "rows": wide,
+        "total": len(wide),
+        "page": 1,
+        "pageSize": len(wide) or 1,
+        "metrics": first.get("metrics") or {},
     }
 
 
@@ -225,9 +259,12 @@ async def ai_doctor(request: Request, page: int = 1, pageSize: int = 50):
 async def book_vehicle(request: Request, status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/transport/bookings", status=status or None, page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/transport/bookings", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/transport/bookings", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/transport/bookings"),
+    )
+    if status:
+        rows = [r for r in rows if status.lower() in str(r.get("status") or "").lower()]
     return {
         "kpis": {
             "bookings30d": sum(1 for r in wide if _in_last_days(r.get("createdAt"), 30)),
@@ -236,9 +273,9 @@ async def book_vehicle(request: Request, status: str = "", page: int = 1, pageSi
             "cancelled": sum(1 for r in wide if str(r.get("status", "")).lower() in _CANCELLED),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -246,10 +283,15 @@ async def book_vehicle(request: Request, status: str = "", page: int = 1, pageSi
 async def mandi_prices(request: Request, crop: str = "", status: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/mandi/rates", crop=crop, status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/mandi/rates", page=1, pageSize=100))
-    crops = {str(r.get("crop")) for r in wide if r.get("crop")}
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/mandi/rates", {"crop": crop, "status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/mandi/rates"),
+    )
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    crops = sorted({str(r.get("crop")) for r in wide if r.get("crop")})
     mandis = {str(r.get("mandi")) for r in wide if r.get("mandi")}
     updates_7d = [r for r in wide if _in_last_days(r.get("updatedAt") or r.get("date"), 7)]
     by_crop: dict[str, list[dict]] = {}
@@ -271,9 +313,10 @@ async def mandi_prices(request: Request, crop: str = "", status: str = "", page:
             "moverPct": round(mover_pct, 1),
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": [{"value": c, "label": c} for c in crops],
     }
 
 
@@ -281,9 +324,12 @@ async def mandi_prices(request: Request, crop: str = "", status: str = "", page:
 async def connections(request: Request, persona: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/vyapari/connections", persona=persona or "farmer", page=page, pageSize=min(pageSize, 100))
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/connections", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections", {"persona": persona or "farmer"}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/connections"),
+    )
+    if persona:
+        rows = [r for r in rows if persona.lower() in str(r.get("targetPersona") or "").lower()]
     by_persona: dict[str, int] = {}
     for r in wide:
         key = str(r.get("targetPersona") or "—")
@@ -302,26 +348,34 @@ async def connections(request: Request, persona: str = "", page: int = 1, pageSi
         },
         "rows": rows,
         "total": len(rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
 @router.get("/crops")
-async def crops(request: Request, crop: str = "", stage: str = "", source: str = "", status: str = "", page: int = 1, pageSize: int = 50):
+async def crops(request: Request, crop: str = "", stage: str = "", source: str = "", status: str = "", season: str = "", page: int = 1, pageSize: int = 50):
     """All farmer crop cycles — manual + AI plans, including soft-deleted rows
     (status=active|deleted filters them; KPIs always count active crops only)."""
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/crop-cycles", crop=crop, page=page, pageSize=pageSize),
+    rows_raw, wide_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/crop-cycles", {"crop": crop}),
+        _fetch_all_pages(client, headers, "/v1/admin/crop-cycles"),
         _user_directory(client, headers),
     )
-    rows = _enrich_crops(_rows(payload), users)
-    wide = _enrich_crops(_rows(await _get(client, headers, "/v1/admin/crop-cycles", page=1, pageSize=100)), users)
+    rows = _enrich_crops(rows_raw, users)
+    wide = _enrich_crops(wide_raw, users)
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
+        wide = [r for r in wide if crop.lower() in str(r.get("crop") or "").lower()]
     if stage:
         rows = [r for r in rows if stage.lower() in str(r.get("stage") or "").lower()]
         wide = [r for r in wide if stage.lower() in str(r.get("stage") or "").lower()]
+    if season:
+        needle = season.lower()
+        rows = [r for r in rows if needle in str(r.get("season") or "").lower()]
+        wide = [r for r in wide if needle in str(r.get("season") or "").lower()]
     if source in ("planner", "manual"):
         want_planner = source == "planner"
         rows = [r for r in rows if bool(r.get("fromPlanner")) is want_planner]
@@ -340,9 +394,9 @@ async def crops(request: Request, crop: str = "", stage: str = "", source: str =
             "harvested": harvested,
         },
         "rows": rows,
-        "total": len(rows) if (source or status or stage) else payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -407,12 +461,15 @@ def _enrich_lots(rows: list[dict], users: dict[str, dict]) -> list[dict]:
 async def produce(request: Request, status: str = "", crop: str = "", grade: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/lots", status=status, page=page, pageSize=min(pageSize, 100)),
+    rows_raw, wide_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/lots", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/lots"),
         _user_directory(client, headers),
     )
-    rows = _enrich_lots(_rows(payload), users)
-    wide = _enrich_lots(_rows(await _get(client, headers, "/v1/admin/lots", page=1, pageSize=100)), users)
+    rows = _enrich_lots(rows_raw, users)
+    wide = _enrich_lots(wide_raw, users)
+    if status:
+        rows = [r for r in rows if status.lower() in str(r.get("status") or "").lower()]
     if crop:
         rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
     if grade:
@@ -435,9 +492,9 @@ async def produce(request: Request, status: str = "", crop: str = "", grade: str
             "qtySold30d": round(sum(float(r.get("quantityQuintals") or 0) for r in sold_30d), 1),
         },
         "rows": rows,
-        "total": len(rows) if (crop or grade) else payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
         "cropOptions": [{"value": k, "label": f"{k} ({v})"} for k, v in sorted(crop_counts.items())],
         "gradeOptions": [{"value": k, "label": f"Grade {k} ({v})"} for k, v in sorted(grade_counts.items())],
     }
@@ -448,10 +505,13 @@ async def rent_land(request: Request, status: str = "", page: int = 1, pageSize:
     client = get_http(request)
     headers = pass_through_headers(request)
     # Enquiries (lease requests) are the farmer-side lens of the land flow.
-    payload = await _get(client, headers, "/v1/admin/land/lease-requests", status=status, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/land/lease-requests", page=1, pageSize=100))
-    leases = _rows(await _get(client, headers, "/v1/admin/land/leases", page=1, pageSize=100))
+    rows, wide, leases = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/land/lease-requests", {"status": status}),
+        _fetch_all_pages(client, headers, "/v1/admin/land/lease-requests"),
+        _fetch_all_pages(client, headers, "/v1/admin/land/leases"),
+    )
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
     active = sum(1 for r in leases if str(r.get("status", "")).lower() in ("active", "signed", "ongoing"))
     rents = [float(r.get("rentRupees") or r.get("rentPerYear") or 0) for r in leases if r.get("rentRupees") or r.get("rentPerYear")]
     return {
@@ -462,9 +522,9 @@ async def rent_land(request: Request, status: str = "", page: int = 1, pageSize:
             "avgRent": round(sum(rents) / len(rents)) if rents else None,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
     }
 
 
@@ -537,14 +597,14 @@ def _enrich_machinery_bookings(rows: list[dict], users: dict[str, dict]) -> list
 async def rent_machinery(request: Request, status: str = "", machineType: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    demands_payload, bookings_payload, users = await asyncio.gather(
-        _get(client, headers, "/v1/admin/equipment/demand-posts", page=1, pageSize=100),
-        _get(client, headers, "/v1/admin/equipment/bookings", status="all", page=1, pageSize=100),
+    demands_raw, bookings_raw, users = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/equipment/demand-posts"),
+        _fetch_all_pages(client, headers, "/v1/admin/equipment/bookings", {"status": "all"}),
         _user_directory(client, headers),
     )
-    all_demands = _enrich_machinery_demands(_rows(demands_payload), users)
+    all_demands = _enrich_machinery_demands(demands_raw, users)
     all_bookings = _enrich_machinery_bookings(
-        [r for r in _rows(bookings_payload) if r.get("entryType", "booking") == "booking"],
+        [r for r in bookings_raw if r.get("entryType", "booking") == "booking"],
         users,
     )
 
@@ -593,12 +653,16 @@ async def rent_machinery(request: Request, status: str = "", machineType: str = 
 async def vyapari_requirements(request: Request, status: str = "", crop: str = "", page: int = 1, pageSize: int = 50):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/vyapari/requirements", status=status, crop=crop, page=page, pageSize=pageSize)
-    rows = _rows(payload)
-    wide = _rows(await _get(client, headers, "/v1/admin/vyapari/requirements", page=1, pageSize=100))
+    rows, wide = await asyncio.gather(
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/requirements", {"status": status, "crop": crop}),
+        _fetch_all_pages(client, headers, "/v1/admin/vyapari/requirements"),
+    )
+    if status:
+        rows = [r for r in rows if str(r.get("status") or "").lower() == status.lower()]
+    if crop:
+        rows = [r for r in rows if crop.lower() in str(r.get("crop") or "").lower()]
     responses = sum(int(r.get("responses") or 0) for r in wide)
     fulfilled = sum(1 for r in wide if str(r.get("status", "")).lower() in ("fulfilled", "closed", "matched"))
-    responded = sum(1 for r in wide if int(r.get("responses") or 0) > 0)
     return {
         "kpis": {
             "visible": len(wide),
@@ -607,7 +671,8 @@ async def vyapari_requirements(request: Request, status: str = "", crop: str = "
             "fulfilmentPct": round(fulfilled / len(wide) * 100) if wide else 0,
         },
         "rows": rows,
-        "total": payload.get("total", len(rows)),
-        "page": page,
-        "pageSize": pageSize,
+        "total": len(rows),
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "cropOptions": _options(wide, "crop"),
     }

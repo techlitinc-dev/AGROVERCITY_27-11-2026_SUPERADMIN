@@ -28,6 +28,8 @@ export const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
       { param: 'category', label: 'Category', options: [] },
       { param: 'date_from', label: 'From date', type: 'date', options: [] },
       { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'income', label: 'Income (₹)', type: 'amount', field: 'revenuePaisa', divideBy: 100, options: [] },
+      { param: 'profit', label: 'Profit (₹)', type: 'amount', field: 'profitPaisa', divideBy: 100, options: [] },
     ],
   },
   'kitchen-garden-planner': {
@@ -52,6 +54,7 @@ export const WOMEN_VIEWS: Record<string, ModuleViewConfig> = {
     filters: [
       { param: 'stage', label: 'Stage', options: [{ value: 'sowing', label: 'Sowing' }, { value: 'sprout', label: 'Sprout' }, { value: 'vegetative', label: 'Vegetative' }, { value: 'flowering', label: 'Flowering' }, { value: 'harvest', label: 'Harvest' }] },
       { param: 'item', label: 'Item', options: [] },
+      { param: 'season', label: 'Season', options: [{ value: 'kharif', label: 'Kharif' }, { value: 'rabi', label: 'Rabi' }, { value: 'zaid', label: 'Zaid' }] },
       { param: 'date_from', label: 'Planted from', type: 'date', options: [] },
       { param: 'date_to', label: 'Planted to', type: 'date', options: [] },
     ],

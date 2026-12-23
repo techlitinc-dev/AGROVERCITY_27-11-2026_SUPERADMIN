@@ -565,7 +565,7 @@ export interface OpsFeature {
   idKeys: string[];
   idTemplate?: string; // e.g. "{followerId}/{id}" — overrides idKeys
   columns: { key: string; label: string; kind: string }[];
-  filters: { param: string; label: string; options: { value: string; label: string }[] }[];
+  filters: { param: string; label: string; kind?: string; field?: string; options: { value: string; label: string }[] }[];
   search: boolean;
   actions: OpsAction[];
 }

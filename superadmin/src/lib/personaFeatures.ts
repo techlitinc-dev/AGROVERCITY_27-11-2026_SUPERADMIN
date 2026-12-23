@@ -6,6 +6,7 @@ export interface PersonaFeatureLink {
 /** Persona-specific feature views, matching App.tsx routes and the module docs. */
 export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
   agriMarketSeller: [
+    { to: 'chats', label: 'Chats' },
     { to: 'enquiries', label: 'Enquiry Management' },
     { to: 'products', label: 'My Products' },
     { to: 'offers', label: 'Offers & Discounts' },
@@ -15,18 +16,21 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'stock', label: 'Stock Management' },
   ],
   agriVyapari: [
+    { to: 'chats', label: 'Chats' },
     { to: 'find-produce', label: 'Find Produce' },
     { to: 'mandi-prices', label: 'Mandi Prices' },
     { to: 'connections', label: 'My Connections' },
     { to: 'requirements', label: 'Post Requirement' },
   ],
   equipmentOwner: [
+    { to: 'chats', label: 'Chats' },
     { to: 'booking-requests', label: 'Booking Requests' },
     { to: 'schedule', label: 'Equipment Schedule' },
     { to: 'equipment', label: 'My Equipment' },
     { to: 'progress', label: 'Progress Status' },
   ],
   farmLandlord: [
+    { to: 'chats', label: 'Chats' },
     { to: 'connections', label: 'My Connections' },
     { to: 'land-requests', label: 'Post Land Request' },
     { to: 'requirement-requests', label: 'Requirement Requests' },
@@ -45,6 +49,7 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'vyapari-requirements', label: 'Vyapari Requirements' },
   ],
   gurukulInstructor: [
+    { to: 'chats', label: 'Chats' },
     { to: 'academic-studio', label: 'Academic Studio' },
     { to: 'batches-questions', label: 'Batches & Questions' },
     { to: 'course-builder', label: 'Course Builder' },

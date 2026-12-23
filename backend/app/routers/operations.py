@@ -85,8 +85,11 @@ class Feature:
     id_keys: tuple[str, ...] = ("id",)
     id_template: str | None = None  # e.g. "{followerId}/{id}" — overrides id_keys
     columns: tuple[tuple[str, str, str], ...] = ()  # (rowKey, label, kind)
-    filters: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = ()  # (param, label, options)
-    search: bool = False
+    # (param, label, options[, kind[, field]]) — kind "date" renders a from/to
+    # range matched client-side against `field` (defaults to param); empty
+    # options on a select means choices are derived from the fetched rows.
+    filters: tuple[tuple[str, str, tuple[tuple[str, str], ...], ...], ...] = ()
+    search: bool = True
     actions: tuple[Action, ...] = ()
 
 
@@ -137,7 +140,11 @@ FEATURES: tuple[Feature, ...] = (
             ("submittedAt", "Submitted", DATE),
             ("status", "Status", BADGE),
         ),
-        filters=(("status", "Status", (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))),),
+        filters=(
+            ("status", "Status", (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))),
+            ("type", "Type", ()),
+            ("submitted", "Submitted", (), "date", "submittedAt"),
+        ),
         actions=(
             Action("approve", "Approve", "POST", "/v1/admin/approvals/{id}/approve"),
             Action("reject", "Reject", "POST", "/v1/admin/approvals/{id}/reject",
@@ -1869,6 +1876,18 @@ def _serialize_action(a: Action) -> dict:
     }
 
 
+def _serialize_filter(f) -> dict:
+    kind = f[3] if len(f) > 3 else "select"
+    field = f[4] if len(f) > 4 else None
+    return {
+        "param": f[0],
+        "label": f[1],
+        "kind": kind,
+        "field": field,
+        "options": [{"value": v, "label": o} for v, o in f[2]],
+    }
+
+
 def _serialize_feature(f: Feature) -> dict:
     return {
         "key": f.key,
@@ -1878,7 +1897,7 @@ def _serialize_feature(f: Feature) -> dict:
         "idKeys": list(f.id_keys),
         "idTemplate": f.id_template,
         "columns": [{"key": k, "label": l, "kind": kind} for k, l, kind in f.columns],
-        "filters": [{"param": p, "label": l, "options": [{"value": v, "label": o} for v, o in opts]} for p, l, opts in f.filters],
+        "filters": [_serialize_filter(flt) for flt in f.filters],
         "search": f.search,
         "actions": [_serialize_action(a) for a in f.actions],
     }
@@ -1925,25 +1944,35 @@ async def rows(request: Request, feature_key: str, page: int = 1, pageSize: int 
     feature = _feature_or_404(feature_key)
     client = get_http(request)
     headers = pass_through_headers(request)
-    params: dict = {"page": page, "pageSize": pageSize}
+    params: dict = {"pageSize": 100}
     if status:
         params["status"] = status
+    merged: list = []
+    current = 1
     try:
-        resp = await client.request("GET", feature.list_path, headers=headers, params=params)
+        # Page through the whole list so search/filters cover the full dataset.
+        while current <= 20:
+            resp = await client.request("GET", feature.list_path, headers=headers, params={**params, "page": current})
+            if resp.status_code >= 400:
+                raise _relay_upstream_error(resp)
+            try:
+                payload = resp.json()
+            except Exception:
+                raise HTTPException(status_code=502, detail="upstream returned a malformed response")
+            if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+                code = payload["error"].get("code", "UPSTREAM_ERROR")
+                status_code = 401 if code in ("UNAUTHORIZED", "TOKEN_EXPIRED") else 502
+                raise HTTPException(status_code=status_code, detail=payload["error"].get("message", code))
+            data, total = _extract_rows(payload)
+            merged.extend(data)
+            if not data or (total is not None and len(merged) >= total) or len(data) < 100:
+                break
+            current += 1
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _transport_error(exc)
-    if resp.status_code >= 400:
-        raise _relay_upstream_error(resp)
-    try:
-        payload = resp.json()
-    except Exception:
-        raise HTTPException(status_code=502, detail="upstream returned a malformed response")
-    if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
-        code = payload["error"].get("code", "UPSTREAM_ERROR")
-        status_code = 401 if code in ("UNAUTHORIZED", "TOKEN_EXPIRED") else 502
-        raise HTTPException(status_code=status_code, detail=payload["error"].get("message", code))
-    data, total = _extract_rows(payload)
-    return {"rows": data, "total": total, "page": page, "pageSize": pageSize}
+    return {"rows": merged, "total": len(merged), "page": 1, "pageSize": len(merged) or 1}
 
 
 @router.get("/gurukul/course-detail")

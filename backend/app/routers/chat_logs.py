@@ -107,6 +107,7 @@ async def list_chat_rooms(
     userId: str = "",
     onlyFarmers: bool = False,
     persona: str = "",
+    partyPersona: str = "",
     kind: str = "",
     sealed: str = "",
     search: str = "",
@@ -118,6 +119,8 @@ async def list_chat_rooms(
         params["userId"] = userId
     if persona:
         params["persona"] = persona
+    if partyPersona:
+        params["partyPersona"] = partyPersona
     if kind:
         params["kind"] = kind
     if sealed in ("true", "false"):
@@ -125,7 +128,17 @@ async def list_chat_rooms(
     if search:
         params["search"] = search
 
-    kpi_params = {"page": 1, "pageSize": 100, "onlyFarmers": "true"} if onlyFarmers else None
+    if partyPersona:
+        kpi_params = {
+            "page": 1,
+            "pageSize": 100,
+            "onlyFarmers": "false",
+            "partyPersona": partyPersona,
+        }
+    elif onlyFarmers:
+        kpi_params = {"page": 1, "pageSize": 100, "onlyFarmers": "true"}
+    else:
+        kpi_params = None
     if kpi_params:
         payload, wide = await asyncio.gather(
             _call(request, "GET", "/v1/admin/chat/rooms", params=params),

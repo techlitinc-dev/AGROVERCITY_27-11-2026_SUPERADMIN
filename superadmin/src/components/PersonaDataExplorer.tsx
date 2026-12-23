@@ -15,6 +15,7 @@ import {
   rowMatchesSearch,
   rowSortValue,
   s,
+  type FilterDef,
   type Row,
 } from '../lib/tableCells';
 import { fmtNum } from '../lib/exporters';
@@ -23,7 +24,7 @@ interface PersonaDataExplorerProps {
   personaKey: string;
 }
 
-const USER_FILTERS = [
+const USER_FILTERS: FilterDef[] = [
   { param: 'kyc_status', label: 'KYC', options: [{ value: 'verified', label: 'Verified' }, { value: 'pending', label: 'Pending' }, { value: 'rejected', label: 'Rejected' }] },
   { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }] },
 ];
@@ -341,7 +342,7 @@ export default function PersonaDataExplorer({ personaKey }: PersonaDataExplorerP
       <RecordDetailsDrawer
         row={detailRow}
         fields={activeFields}
-        subtitle={isUsers ? 'Persona user' : table?.title}
+        subtitle={isUsers ? 'Persona user' : table?.label}
         onClose={() => setDetailRow(null)}
         footer={
           detailRow ? (

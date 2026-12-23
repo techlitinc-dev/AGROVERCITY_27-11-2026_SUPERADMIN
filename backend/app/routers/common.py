@@ -85,6 +85,24 @@ def _rows(payload) -> list[dict]:
     return [r for r in data if isinstance(r, dict)]
 
 
+async def _fetch_all_pages(client, headers, path: str, params: dict | None = None, max_pages: int = 20) -> list[dict]:
+    """Page through every upstream result so search/filters cover the full dataset.
+
+    pageSize stays at 100 — the upstream admin endpoints validate le=100."""
+    rows: list[dict] = []
+    base = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    page = 1
+    while page <= max_pages:
+        payload = await _get(client, headers, path, page=page, pageSize=100, **base)
+        batch = _rows(payload)
+        rows.extend(batch)
+        total = payload.get("total") if isinstance(payload, dict) else None
+        if not batch or (isinstance(total, int) and len(rows) >= total) or len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
 def _persona_keys(personas: str) -> list[str]:
     selected = [p.strip() for p in personas.split(",") if p.strip()]
     return [p for p in selected if p in PERSONA_ALIASES]
@@ -159,21 +177,21 @@ async def ads_promotions(
 ):
     client = get_http(request)
     headers = pass_through_headers(request)
-    payload = await _get(client, headers, "/v1/admin/ads", page=page, pageSize=min(pageSize, 100))
     keys = _persona_keys(personas)
-    rows = [r for r in _rows(payload) if _matches_persona(str(r.get("advertiserPersona") or ""), keys)]
+    fetched = await _fetch_all_pages(client, headers, "/v1/admin/ads")
+    wide = [r for r in fetched if _matches_persona(str(r.get("advertiserPersona") or ""), keys)]
+    rows = wide
     if status:
         rows = [r for r in rows if status.lower() in str(r.get("status", "")).lower()]
     if type:
-        rows = [r for r in rows if type.lower() in str(r.get("targetType") or r.get("placement") or "").lower()]
+        rows = [r for r in rows if type.lower() in str(r.get("targetType") or "").lower()]
 
-    wide = [r for r in _rows(await _get(client, headers, "/v1/admin/ads", page=1, pageSize=100))
-            if _matches_persona(str(r.get("advertiserPersona") or ""), keys)]
     # 30d counters: upstream keeps cumulative counters per campaign, so the
     # 30d window is approximated by campaigns started within it (documented).
     recent = [r for r in wide if _in_last_days(r.get("startDate") or r.get("createdAt"), 30)]
     impressions = sum(int(r.get("impressions") or 0) for r in recent)
     clicks = sum(int(r.get("clicks") or 0) for r in recent)
+    type_options = sorted({str(r.get("targetType")).strip() for r in wide if str(r.get("targetType") or "").strip()})
     return {
         "kpis": {
             "activeCampaigns": sum(1 for r in wide if str(r.get("status", "")).lower() == "active"),
@@ -184,8 +202,9 @@ async def ads_promotions(
         },
         "rows": rows,
         "total": len(rows),
-        "page": page,
-        "pageSize": pageSize,
+        "page": 1,
+        "pageSize": len(rows) or 1,
+        "typeOptions": [{"value": t, "label": t} for t in type_options],
     }
 
 

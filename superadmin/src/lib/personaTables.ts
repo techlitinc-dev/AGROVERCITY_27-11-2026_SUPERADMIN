@@ -88,7 +88,9 @@ const amsTable = (key: string): ExplorerTable => {
     fullPath: `/personas/agri-market-seller/${key}`,
     columns: cfg.columns.map((c) => ({ key: c.key, label: c.label, kind: 'custom' })),
     customColumns: cfg.columns,
-    filters: cfg.filters,
+    filters: cfg.filters
+      ?.filter((f) => !f.type || f.type === 'select')
+      .map((f) => ({ param: f.key, label: f.label, options: f.options ?? [] })),
     dynamicFilterOptions: cfg.dynamicFilterOptions ? { category: 'categoryOptions' } : undefined,
     serverPaginated: cfg.paginated,
     exportName: cfg.exportName,

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export interface Column<T> {
   key: string;
-  label: string;
+  label: ReactNode;
   sortable?: boolean;
   render?: (row: T) => ReactNode;
 }
@@ -21,7 +21,7 @@ interface DataTableProps<T> {
   minWidth?: number;
 }
 
-export default function DataTable<T extends Record<string, unknown>>({
+export default function DataTable<T extends object>({
   columns,
   rows,
   rowKey,
@@ -93,7 +93,7 @@ export default function DataTable<T extends Record<string, unknown>>({
               >
                 {columns.map((c) => (
                   <td key={c.key} className="py-2.5 pr-4 text-slate-700">
-                    {c.render ? c.render(row) : String(row[c.key] ?? '—')}
+                    {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '—')}
                   </td>
                 ))}
               </tr>

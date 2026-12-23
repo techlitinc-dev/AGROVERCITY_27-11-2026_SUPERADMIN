@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload, type PdfPayload } from '../components/ExportMenu';
@@ -11,7 +11,7 @@ import { useAuth } from '../context/AuthContext';
 
 export interface ModuleViewColumn {
   key: string;
-  label: string;
+  label: ReactNode;
   kind: string; // text | date | money | num | badge | diag | route
   /** Optional secondary values rendered small beneath the primary value. */
   subKeys?: string[];
@@ -34,6 +34,8 @@ export interface ModuleViewConfig {
   kpiFormat?: (kpis: KpiMap, key: string) => string | number;
   columns: ModuleViewColumn[];
   filters: FilterDef[];
+  /** Render the all-fields search box above the table. */
+  searchable?: boolean;
   /** Map a filter param to a response field holding dynamic {value,label} options (e.g. analysisTypes). */
   dynamicFilterOptions?: Record<string, string>;
   /** Optional second table fed from `tabsData` in the response (e.g. Batches & Questions). */
@@ -197,7 +199,41 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
 
   const needle = search.trim().toLowerCase();
   const inputFiltered = Object.keys(filters).length ? rawRows.filter((r) => matchesFilterInputs(r, filters)) : rawRows;
-  const filteredRows = needle ? inputFiltered.filter((r) => rowMatchesSearch(r, needle)) : inputFiltered;
+  const amountFilters = (config?.filters ?? []).filter((f) => f.type === 'amount');
+  const amountFiltered = amountFilters.length
+    ? inputFiltered.filter((r) =>
+        amountFilters.every((f) => {
+          const from = Number(filters[`${f.param}_from`]);
+          const to = Number(filters[`${f.param}_to`]);
+          if (Number.isNaN(from) && Number.isNaN(to)) return true;
+          const raw = r[f.field ?? f.param];
+          let val = typeof raw === 'number' ? raw : raw !== null && raw !== undefined && raw !== '' ? Number(raw) : NaN;
+          if (!Number.isNaN(val)) val = val / (f.divideBy ?? 1);
+          if (Number.isNaN(val)) return false;
+          if (!Number.isNaN(from) && val < from) return false;
+          if (!Number.isNaN(to) && val > to) return false;
+          return true;
+        }),
+      )
+    : inputFiltered;
+  // Date-range filters bound to a specific row field (e.g. campaign start date)
+  // match client-side; the legacy date_from/date_to inputs stay with matchesFilterInputs.
+  const dateFieldFilters = (config?.filters ?? []).filter((f) => f.type === 'date' && f.field);
+  const dateFieldFiltered = dateFieldFilters.length
+    ? amountFiltered.filter((r) =>
+        dateFieldFilters.every((f) => {
+          const from = filters[`${f.param}_from`] ?? '';
+          const to = filters[`${f.param}_to`] ?? '';
+          if (!from && !to) return true;
+          const day = String(r[f.field ?? f.param] ?? '').slice(0, 10);
+          if (!day) return false;
+          if (from && day < from) return false;
+          if (to && day > to) return false;
+          return true;
+        }),
+      )
+    : amountFiltered;
+  const filteredRows = needle ? dateFieldFiltered.filter((r) => rowMatchesSearch(r, needle)) : dateFieldFiltered;
 
   const sortedRows = sortKey
     ? [...filteredRows].sort((a, b) => compareValues(rowSortValue(a, sortKey), rowSortValue(b, sortKey)) * (sortOrder === 'asc' ? 1 : -1))
@@ -397,12 +433,44 @@ export default function ModuleViewPage({ personaLabel, basePath, views, fetcher 
             )}
           </div>
         )}
+        {config.searchable && (
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            placeholder="Search all fields…"
+            className="input-field !w-60"
+            aria-label="Search rows"
+          />
+        )}
         {config.filters.filter((f) => f.param !== 'personas').map((f) => {
           const dynKey = config.dynamicFilterOptions?.[f.param];
-          const dynamic = dynKey ? data?.[dynKey] ?? [] : [];
+          const dynamic = (dynKey ? data?.[dynKey] ?? [] : []) as { value: string; label: string }[];
           const options = dynamic.length ? dynamic : f.options;
           const current = filters[f.param] ?? '';
           const onChange = (value: string) => { setFilters((prev) => ({ ...prev, [f.param]: value })); setPage(1); };
+          if (f.type === 'amount' || (f.type === 'date' && f.field)) {
+            return (
+              <span key={f.param} className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+                {f.label}
+                <input
+                  type={f.type}
+                  value={filters[`${f.param}_from`] ?? ''}
+                  onChange={(e) => { setFilters((prev) => ({ ...prev, [`${f.param}_from`]: e.target.value })); setPage(1); }}
+                  className="input-field !w-24 !py-1.5 text-xs"
+                  aria-label={`${f.label} from`}
+                />
+                <span className="text-slate-400">to</span>
+                <input
+                  type={f.type}
+                  value={filters[`${f.param}_to`] ?? ''}
+                  onChange={(e) => { setFilters((prev) => ({ ...prev, [`${f.param}_to`]: e.target.value })); setPage(1); }}
+                  className="input-field !w-24 !py-1.5 text-xs"
+                  aria-label={`${f.label} to`}
+                />
+              </span>
+            );
+          }
           if (f.type === 'date' || f.type === 'month' || f.type === 'text') {
             return (
               <label key={f.param} className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">

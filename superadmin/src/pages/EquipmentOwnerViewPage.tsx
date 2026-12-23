@@ -23,8 +23,13 @@ export const EQUIPMENT_OWNER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'rentRupees', label: 'Rent', kind: 'money' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { equipment: 'equipmentOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'accepted', label: 'Accepted' }, { value: 'rejected', label: 'Declined' }, { value: 'cancelled', label: 'Cancelled' }] },
+      { param: 'equipment', label: 'Equipment', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'rent', label: 'Rent (₹)', type: 'amount', field: 'rentRupees', options: [] },
     ],
   },
   schedule: {
@@ -44,7 +49,11 @@ export const EQUIPMENT_OWNER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'nextBooking', label: 'Next booking', kind: 'booking' },
       { key: 'utilizationPct', label: 'Utilization (30d)', kind: 'pctbar' },
     ],
-    filters: [],
+    dynamicFilterOptions: { type: 'typeOptions' },
+    filters: [
+      { param: 'type', label: 'Type', options: [] },
+      { param: 'util', label: 'Utilization %', type: 'amount', field: 'utilizationPct', options: [] },
+    ],
   },
   equipment: {
     title: 'My Equipment',
@@ -65,8 +74,14 @@ export const EQUIPMENT_OWNER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'docStatus', label: 'Status', kind: 'badge' },
       { key: 'active', label: 'Active', kind: 'badge' },
     ],
+    dynamicFilterOptions: { type: 'typeOptions', location: 'locationOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'verified', label: 'Live/verified' }, { value: 'pending', label: 'Pending approval' }, { value: 'suspended', label: 'Suspended' }, { value: 'rejected', label: 'Rejected' }] },
+      { param: 'type', label: 'Type', options: [] },
+      { param: 'location', label: 'Location', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'rate', label: 'Rate/hr (₹)', type: 'amount', field: 'hourlyRate', options: [] },
     ],
   },
   progress: {
@@ -88,8 +103,13 @@ export const EQUIPMENT_OWNER_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'progressPct', label: 'Progress', kind: 'pctbar' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { equipment: 'equipmentOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'accepted', label: 'In progress' }, { value: 'completed', label: 'Completed' }, { value: 'delayed', label: 'Delayed' }] },
+      { param: 'equipment', label: 'Equipment', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'progress', label: 'Progress %', type: 'amount', field: 'progressPct', options: [] },
     ],
   },
 };

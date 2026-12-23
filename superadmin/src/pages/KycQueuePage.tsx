@@ -1,10 +1,66 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Modal from '../components/Modal';
 import DataTable, { type Column } from '../components/DataTable';
 import ExportMenu, { type ExportPayload } from '../components/ExportMenu';
 import KpiStat from '../components/KpiStat';
 import { api, ApiClientError, type KycDoc } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
+import { rowMatchesSearch, type Row } from '../lib/tableCells';
+
+// Fields already rendered elsewhere in the review modal (summary, images, actions).
+const MODAL_RENDERED_KEYS = new Set([
+  'id', 'docId', 'docType', 'status', 'user',
+  'submittedAt', 'submitted_at', 'createdAt', 'created_at',
+  'images', 'imageUrls', 'documents', 'docs',
+]);
+
+const friendlyKey = (k: string) => k.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function renderValue(v: unknown): ReactNode {
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'number') return fmtNum(v);
+  if (typeof v === 'string') {
+    if (/^\d{4}-\d{2}/.test(v) && v.length >= 10 && !Number.isNaN(new Date(v).getTime())) return fmtDateTime(v);
+    return v;
+  }
+  if (Array.isArray(v)) {
+    if (!v.length) return '—';
+    return <span className="space-y-0.5">{v.map((item, i) => <span key={i} className="block">{renderValue(item)}</span>)}</span>;
+  }
+  if (v && typeof v === 'object') {
+    return (
+      <span className="block space-y-0.5 rounded-lg bg-slate-50 px-2 py-1 text-xs">
+        {Object.entries(v as Record<string, unknown>).map(([k2, v2]) => (
+          <span key={k2} className="block">
+            <span className="font-semibold text-slate-500">{friendlyKey(k2)}:</span> {renderValue(v2) ?? '—'}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return String(v);
+}
+
+/** Renders every field an entry actually carries — dynamic per available KYC data. */
+function DynamicFields({ row }: { row: Record<string, unknown> }) {
+  const entries = Object.entries(row).filter(([k, v]) => !MODAL_RENDERED_KEYS.has(k) && v !== null && v !== undefined && v !== '');
+  if (!entries.length) return null;
+  return (
+    <div className="rounded-xl border border-slate-100">
+      <p className="border-b border-slate-100 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        All available fields
+      </p>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-2">
+        {entries.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{friendlyKey(k)}</dt>
+            <dd className="break-words text-sm text-slate-700">{renderValue(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 const pick = (row: Record<string, unknown>, keys: string[]): unknown => {
   for (const k of keys) if (row[k] !== undefined && row[k] !== null && row[k] !== '') return row[k];
@@ -44,6 +100,11 @@ function fmtDateTime(value: string): string {
 export default function KycQueuePage() {
   const [status, setStatus] = useState('pending');
   const [rows, setRows] = useState<KycDoc[]>([]);
+  const [search, setSearch] = useState('');
+  const [docType, setDocType] = useState('');
+  const [reviewerFilter, setReviewerFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reviewTarget, setReviewTarget] = useState<KycDoc | null>(null);
@@ -68,6 +129,14 @@ export default function KycQueuePage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setSearch('');
+    setDocType('');
+    setReviewerFilter('');
+    setDateFrom('');
+    setDateTo('');
+  }, [status]);
+
   // KPI counts are computed from the fetched rows (per-status fetch).
   const pendingCount = status === 'pending' ? rows.length : undefined;
   const approvedToday = rows.filter((d) => (String(d.status).toLowerCase().includes('verif') || String(d.status).toLowerCase() === 'approved') && isToday(String(pick(d, ['reviewedAt', 'updatedAt']) ?? submittedAt(d)))).length;
@@ -83,9 +152,26 @@ export default function KycQueuePage() {
     ? Math.round((turnaroundDays.reduce((s, v) => s + v, 0) / turnaroundDays.length) * 10) / 10
     : null;
 
+  // Search + filters (AND) on top of the selected status; KPIs stay status-wide.
+  const docTypeOptions = [...new Set(rows.map((d) => String(d.docType ?? '')).filter(Boolean))].sort();
+  const reviewerOptions = [...new Set(rows.map((d) => reviewer(d)).filter((r) => r !== '—'))].sort();
+  const visible = rows.filter((d) => {
+    if (docType && String(d.docType ?? '') !== docType) return false;
+    if (reviewerFilter && reviewer(d) !== reviewerFilter) return false;
+    if (dateFrom || dateTo) {
+      const day = submittedAt(d).slice(0, 10);
+      if (!day) return false;
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
+    }
+    const needle = search.trim().toLowerCase();
+    if (needle && !rowMatchesSearch(d as unknown as Row, needle)) return false;
+    return true;
+  });
+
   const exportQueue = (): ExportPayload => ({
     name: 'kyc_queue',
-    rows: rows.map((d) => ({
+    rows: visible.map((d) => ({
       docId: docId(d),
       docType: d.docType ?? '',
       user: d.user?.name ?? '',
@@ -169,6 +255,45 @@ export default function KycQueuePage() {
         ))}
       </div>
 
+      <div className="card flex flex-wrap items-center gap-2 p-4">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, phone, doc type, remark…"
+          className="input-field !w-64"
+          aria-label="Search KYC queue"
+        />
+        <select value={docType} onChange={(e) => setDocType(e.target.value)} className="input-field !w-44" aria-label="Filter by doc type">
+          <option value="">Doc type: all</option>
+          {docTypeOptions.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        <select value={reviewerFilter} onChange={(e) => setReviewerFilter(e.target.value)} className="input-field !w-44" aria-label="Filter by reviewer">
+          <option value="">Reviewer: all</option>
+          {reviewerOptions.map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+        <span className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+          Submitted
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input-field !w-32 !py-1.5 text-xs" aria-label="Submitted from" />
+          <span className="text-slate-400">to</span>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input-field !w-32 !py-1.5 text-xs" aria-label="Submitted to" />
+        </span>
+        <button
+          type="button"
+          onClick={() => { setSearch(''); setDocType(''); setReviewerFilter(''); setDateFrom(''); setDateTo(''); }}
+          className="btn-ghost !py-1.5 text-xs"
+        >
+          Clear
+        </button>
+        <span className="ml-auto text-xs text-slate-400">
+          {visible.length === rows.length ? `${fmtNum(rows.length)} record(s)` : `${fmtNum(visible.length)} of ${fmtNum(rows.length)} shown`}
+        </span>
+      </div>
+
       {notice && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
           {notice}
@@ -178,14 +303,13 @@ export default function KycQueuePage() {
       <div className="card p-5">
         <DataTable
           columns={columns}
-          rows={rows}
+          rows={visible}
           rowKey={(d) => docId(d) || submittedAt(d)}
           loading={loading}
           error={error}
-          empty="Queue clear — nothing here."
+          empty={'Queue clear — nothing here. KYC entries appear here automatically when users submit documents for verification.'}
           onRowClick={(d) => setReviewTarget(d)}
         />
-        <p className="mt-3 text-xs text-slate-400">{fmtNum(rows.length)} record(s)</p>
       </div>
 
       {reviewTarget && (
@@ -210,6 +334,8 @@ export default function KycQueuePage() {
                 No document images provided by the upstream API for this entry.
               </p>
             )}
+
+            <DynamicFields row={reviewTarget as unknown as Record<string, unknown>} />
 
             <ReviewActions onDecide={decide} />
           </div>

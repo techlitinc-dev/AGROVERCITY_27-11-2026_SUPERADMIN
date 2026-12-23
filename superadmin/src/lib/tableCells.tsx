@@ -268,12 +268,16 @@ export function rowMatchesSearch(row: Row, needle: string): boolean {
 export interface FilterDef {
   param: string;
   label: string;
-  type?: 'select' | 'date' | 'month' | 'text';
+  type?: 'select' | 'date' | 'month' | 'text' | 'amount';
   placeholder?: string;
+  /** Row field an amount range compares against (defaults to the param name). */
+  field?: string;
+  /** Divide a numeric field before comparing (e.g. paisa → rupees). */
+  divideBy?: number;
   options: { value: string; label: string }[];
 }
 
-const ROW_DATE_KEYS = ['updatedAt', 'createdAt', 'sownOn', 'date', 'respondedAt', 'harvestDate', 'plannedDate', 'month', 'period', 'at'];
+const ROW_DATE_KEYS = ['updatedAt', 'createdAt', 'connectedAt', 'publishedAt', 'deliveryDate', 'effectiveFrom', 'pickupDate', 'startedAt', 'startDate', 'endDate', 'sownOn', 'date', 'respondedAt', 'harvestDate', 'plannedDate', 'month', 'period', 'at'];
 
 function rowDay(row: Row): string {
   for (const k of ROW_DATE_KEYS) {

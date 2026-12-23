@@ -62,8 +62,13 @@ export const VYAPARI_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'date', label: 'Date', kind: 'date' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }] },
+      { param: 'crop', label: 'Crop', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'price', label: 'Modal (₹/q)', type: 'amount', field: 'modalPrice', options: [] },
     ],
   },
   connections: {
@@ -84,6 +89,8 @@ export const VYAPARI_VIEWS: Record<string, ModuleViewConfig> = {
     ],
     filters: [
       { param: 'persona', label: 'Counterpart', options: [{ value: 'farmer', label: 'Farmer' }, { value: 'transporter', label: 'Transporter' }, { value: 'seller', label: 'Seller' }, { value: 'broker', label: 'Vyapari' }] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
     ],
   },
   requirements: {
@@ -108,8 +115,14 @@ export const VYAPARI_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'status', label: 'Status', kind: 'badge' },
       { key: 'responses', label: 'Responses', kind: 'num' },
     ],
+    dynamicFilterOptions: { crop: 'cropOptions', region: 'regionOptions' },
     filters: [
       { param: 'status', label: 'Status', options: [{ value: 'open', label: 'Open' }, { value: 'applicationsReceived', label: 'Applications received' }, { value: 'fulfilled', label: 'Fulfilled' }, { value: 'rejected', label: 'Rejected' }] },
+      { param: 'crop', label: 'Crop', options: [] },
+      { param: 'region', label: 'Region', options: [] },
+      { param: 'date_from', label: 'From date', type: 'date', options: [] },
+      { param: 'date_to', label: 'To date', type: 'date', options: [] },
+      { param: 'budget', label: 'Budget (₹)', type: 'amount', field: 'maxPrice', options: [] },
     ],
   },
 };

@@ -39,10 +39,16 @@ const COMMON_VIEWS: Record<string, ModuleViewConfig> = {
       { key: 'ctrPercent', label: 'CTR', kind: 'num' },
       { key: 'status', label: 'Status', kind: 'badge' },
     ],
+    dynamicFilterOptions: { type: 'typeOptions' },
+    searchable: true,
     filters: [
       { param: 'personas', label: 'Personas', options: [] },
       { param: 'status', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }, { value: 'pending', label: 'Pending' }] },
-      { param: 'type', label: 'Type', options: [{ value: 'course', label: 'Course' }, { value: 'product', label: 'Product' }, { value: 'shop', label: 'Shop' }] },
+      { param: 'type', label: 'Type', options: [] },
+      { param: 'start', label: 'Start date', type: 'date', field: 'startDate', options: [] },
+      { param: 'spend', label: 'Spend (₹)', type: 'amount', field: 'spentRupees', options: [] },
+      { param: 'impressions', label: 'Impressions', type: 'amount', field: 'impressions', options: [] },
+      { param: 'clicks', label: 'Clicks', type: 'amount', field: 'clicks', options: [] },
     ],
   },
   'agri-market': {
