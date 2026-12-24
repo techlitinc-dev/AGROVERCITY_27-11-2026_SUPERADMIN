@@ -15,7 +15,7 @@ export default function GurukulChatsPage() {
         </p>
       </div>
       <PersonaToolbar personaKey="gurukulInstructor" activeView="chats" />
-      <ChatLogsPanel partyPersona="instructor" />
+      <ChatLogsPanel partyPersona="instructor,teacher" />
     </div>
   );
 }

@@ -19,6 +19,7 @@ import FarmerOverviewPage from './pages/FarmerOverviewPage';
 import FarmerViewPage from './pages/FarmerViewPage';
 import KycQueuePage from './pages/KycQueuePage';
 import LoginPage from './pages/LoginPage';
+import MilkVendorChatsPage from './pages/MilkVendorChatsPage';
 import MilkVendorOverviewPage from './pages/MilkVendorOverviewPage';
 import MilkVendorViewPage from './pages/MilkVendorViewPage';
 import OpsFeaturePage from './pages/OpsFeaturePage';
@@ -28,6 +29,7 @@ import PersonasDashboardPage from './pages/PersonasDashboardPage';
 import PersonaOpsHome from './pages/PersonaOpsHome';
 import ProfilePage from './pages/ProfilePage';
 import ReportsPage from './pages/ReportsPage';
+import TransporterChatsPage from './pages/TransporterChatsPage';
 import TransporterOverviewPage from './pages/TransporterOverviewPage';
 import TransporterViewPage from './pages/TransporterViewPage';
 import UserDetailPage from './pages/UserDetailPage';
@@ -36,6 +38,7 @@ import VyapariChatsPage from './pages/VyapariChatsPage';
 import VyapariOverviewPage from './pages/VyapariOverviewPage';
 import VyapariViewPage from './pages/VyapariViewPage';
 import WomenHubOverviewPage from './pages/WomenHubOverviewPage';
+import WomenHubChatsPage from './pages/WomenHubChatsPage';
 import WomenHubDirectoryPage from './pages/WomenHubDirectoryPage';
 import WomenHubViewPage from './pages/WomenHubViewPage';
 
@@ -80,10 +83,13 @@ export default function App() {
         <Route path="/personas/gurukul-instructor/chats" element={<GurukulChatsPage />} />
         <Route path="/personas/gurukul-instructor/:view" element={<GurukulViewPage />} />
         <Route path="/personas/milk-vendor" element={<MilkVendorOverviewPage />} />
+        <Route path="/personas/milk-vendor/chats" element={<MilkVendorChatsPage />} />
         <Route path="/personas/milk-vendor/:view" element={<MilkVendorViewPage />} />
         <Route path="/personas/transporter" element={<TransporterOverviewPage />} />
+        <Route path="/personas/transporter/chats" element={<TransporterChatsPage />} />
         <Route path="/personas/transporter/:view" element={<TransporterViewPage />} />
         <Route path="/personas/women-hub" element={<WomenHubOverviewPage />} />
+        <Route path="/personas/women-hub/chats" element={<WomenHubChatsPage />} />
         <Route path="/personas/women-hub/businesses" element={<WomenHubDirectoryPage view="businesses" />} />
         <Route path="/personas/women-hub/enquiries" element={<WomenHubDirectoryPage view="enquiries" />} />
         <Route path="/personas/women-hub/:view" element={<WomenHubViewPage />} />

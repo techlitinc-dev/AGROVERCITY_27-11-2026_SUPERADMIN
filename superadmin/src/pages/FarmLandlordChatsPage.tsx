@@ -15,7 +15,7 @@ export default function FarmLandlordChatsPage() {
         </p>
       </div>
       <PersonaToolbar personaKey="farmLandlord" activeView="chats" />
-      <ChatLogsPanel partyPersona="farmLandlord" />
+      <ChatLogsPanel partyPersona="farmLandlord,farm_landlord,landlord" />
     </div>
   );
 }

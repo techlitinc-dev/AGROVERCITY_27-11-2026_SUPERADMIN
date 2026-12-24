@@ -55,6 +55,7 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'course-builder', label: 'Course Builder' },
   ],
   milkVendor: [
+    { to: 'chats', label: 'Chats' },
     { to: 'bills-payments', label: 'Bills & Payments' },
     { to: 'clients', label: 'Clients' },
     { to: 'customer-passbook', label: 'Customer Passbook' },
@@ -65,6 +66,7 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'todays-schedule', label: 'Today\'s Schedule' },
   ],
   transporter: [
+    { to: 'chats', label: 'Chats' },
     { to: 'bilty', label: 'Bilty' },
     { to: 'booking-requests', label: 'Booking Requests' },
     { to: 'load-board', label: 'Load Board' },
@@ -74,6 +76,7 @@ export const PERSONA_FEATURES: Record<string, PersonaFeatureLink[]> = {
     { to: 'vehicles-drivers', label: 'Vehicles and Drivers' },
   ],
   womenHub: [
+    { to: 'chats', label: 'Chats' },
     { to: 'businesses', label: 'Businesses Directory' },
     { to: 'enquiries', label: 'Enquiries Directory' },
     { to: 'home-enterprise-income', label: 'Home Enterprise Income' },

@@ -15,7 +15,7 @@ export default function VyapariChatsPage() {
         </p>
       </div>
       <PersonaToolbar personaKey="agriVyapari" activeView="chats" />
-      <ChatLogsPanel partyPersona="broker" />
+      <ChatLogsPanel partyPersona="broker,seller" />
     </div>
   );
 }

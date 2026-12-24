@@ -15,7 +15,7 @@ export default function AmsChatsPage() {
         </p>
       </div>
       <PersonaToolbar personaKey="agriMarketSeller" activeView="chats" />
-      <ChatLogsPanel partyPersona="seller" />
+      <ChatLogsPanel partyPersona="agriMarketSeller,agri_market_seller" />
     </div>
   );
 }

@@ -15,7 +15,7 @@ export default function EquipmentOwnerChatsPage() {
         </p>
       </div>
       <PersonaToolbar personaKey="equipmentOwner" activeView="chats" />
-      <ChatLogsPanel partyPersona="equipmentRental,equipmentOwner" />
+      <ChatLogsPanel partyPersona="equipmentRental,equipmentOwner,equipment_owner" />
     </div>
   );
 }
