@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DataTable, { type Column } from '../components/DataTable';
+import KpiStat from '../components/KpiStat';
 import PersonaDataExplorer from '../components/PersonaDataExplorer';
 import { api, ApiClientError, type PersonaSummaryRow, type PersonasSummary } from '../lib/api';
 import { fmtNum } from '../lib/exporters';
@@ -179,24 +180,10 @@ export default function PersonasDashboardPage() {
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">{error}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="card p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total persona users</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">{t ? fmtNum(t.users) : '—'}</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active personas</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">{t ? `${t.activePersonas} / ${t.personas}` : '—'}</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">KYC verified</p>
-          <p className="mt-1 text-2xl font-extrabold text-emerald-700">{t?.kycVerifiedPct != null ? `${t.kycVerifiedPct}%` : '—'}</p>
-          {t?.pendingKycQueue != null && <p className="text-[11px] text-slate-400">{fmtNum(t.pendingKycQueue)} in KYC queue</p>}
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">New users ({RANGE_OPTIONS.find((r) => r.key === range)?.label.toLowerCase()})</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">{t ? `+${fmtNum(t.newInRange)}` : '—'}</p>
-          <p className="text-[11px] text-slate-400">{t ? `${fmtNum(t.activeInRange)} active in range` : ''}</p>
-        </div>
+        <KpiStat label="Total persona users" value={t ? fmtNum(t.users) : '—'} icon="👥" loading={!t && loading} />
+        <KpiStat label="Active personas" value={t ? `${t.activePersonas} / ${t.personas}` : '—'} icon="🎭" loading={!t && loading} />
+        <KpiStat label="KYC verified" value={t?.kycVerifiedPct != null ? `${t.kycVerifiedPct}%` : '—'} sub={t?.pendingKycQueue != null ? `${fmtNum(t.pendingKycQueue)} in KYC queue` : undefined} icon="🛡" loading={!t && loading} />
+        <KpiStat label={`New users (${RANGE_OPTIONS.find((r) => r.key === range)?.label.toLowerCase()})`} value={t ? `+${fmtNum(t.newInRange)}` : '—'} sub={t ? `${fmtNum(t.activeInRange)} active in range` : undefined} icon="🗓" loading={!t && loading} />
       </div>
 
       <div className="card flex flex-wrap items-center gap-2 p-4">

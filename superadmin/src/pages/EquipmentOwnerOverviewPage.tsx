@@ -33,12 +33,12 @@ export default function EquipmentOwnerOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Total owners" value={k ? fmtNum(k.totalOwners) : '—'} />
-        <KpiStat label="Equipment listed" value={k ? fmtNum(k.equipmentListed) : '—'} />
-        <KpiStat label="Bookings (30d)" value={k ? fmtNum(k.bookings30d) : '—'} />
-        <KpiStat label="Booking value (30d)" value={k ? money(k.bookingValue30d) : '—'} />
-        <KpiStat label="Utilization" value={k ? `${fmtNum(k.utilizationPct)}%` : '—'} />
-        <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} />
+        <KpiStat label="Total owners" value={k ? fmtNum(k.totalOwners) : '—'} icon="👷" />
+        <KpiStat label="Equipment listed" value={k ? fmtNum(k.equipmentListed) : '—'} icon="🚜" />
+        <KpiStat label="Bookings (30d)" value={k ? fmtNum(k.bookings30d) : '—'} icon="📅" />
+        <KpiStat label="Booking value (30d)" value={k ? money(k.bookingValue30d) : '—'} icon="💰" />
+        <KpiStat label="Utilization" value={k ? `${fmtNum(k.utilizationPct)}%` : '—'} icon="📊" />
+        <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} icon="⏳" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

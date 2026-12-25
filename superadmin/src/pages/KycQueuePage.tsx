@@ -9,10 +9,49 @@ import { rowMatchesSearch, type Row } from '../lib/tableCells';
 
 // Fields already rendered elsewhere in the review modal (summary, images, actions).
 const MODAL_RENDERED_KEYS = new Set([
-  'id', 'docId', 'docType', 'status', 'user',
+  'id', 'docId', 'docType', 'status', 'user', 'persona', 'source',
   'submittedAt', 'submitted_at', 'createdAt', 'created_at',
-  'images', 'imageUrls', 'documents', 'docs',
+  'images', 'imageUrls', 'documents', 'docs', 'fileUrl',
+  'maskedAadhaar', 'signatureVerified', 'error',
 ]);
+
+const sourceLabel = (raw: unknown): string => (String(raw ?? '') === 'digilocker' ? 'DigiLocker' : 'Case upload');
+const sourceBadge = (raw: unknown) =>
+  String(raw ?? '') === 'digilocker'
+    ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-800">DigiLocker</span>
+    : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">Case upload</span>;
+
+const PERSONA_LABELS: Record<string, string> = {
+  farmer: 'Farmer',
+  seller: 'Agri Vyapari',
+  vyapari: 'Agri Vyapari',
+  broker: 'Agri Vyapari',
+  equipmentrental: 'Equipment Owner',
+  equipmentowner: 'Equipment Owner',
+  equipment_owner: 'Equipment Owner',
+  farmlandlord: 'Farm Landlord',
+  farm_landlord: 'Farm Landlord',
+  landlord: 'Farm Landlord',
+  instructor: 'Gurukul Instructor',
+  teacher: 'Gurukul Instructor',
+  milkseller: 'Milk Vendor',
+  milk_seller: 'Milk Vendor',
+  milkvendor: 'Milk Vendor',
+  dairymanager: 'Milk Vendor',
+  transporter: 'Transporter',
+  transport: 'Transporter',
+  womenhub: 'Women Hub',
+  women_hub: 'Women Hub',
+  womanhub: 'Women Hub',
+  agrimarketseller: 'Agri Market Seller',
+  agri_market_seller: 'Agri Market Seller',
+};
+
+const personaLabel = (raw: unknown): string => {
+  const key = String(raw ?? '').trim();
+  if (!key) return '—';
+  return PERSONA_LABELS[key.toLowerCase()] ?? key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+};
 
 const friendlyKey = (k: string) => k.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -74,7 +113,8 @@ const remark = (d: KycDoc) => String(pick(d, ['remark', 'comment', 'reviewNote']
 const images = (d: KycDoc): string[] => {
   const raw = pick(d, ['images', 'imageUrls', 'documents', 'docs']);
   if (Array.isArray(raw)) return raw.filter((u): u is string => typeof u === 'string');
-  return [];
+  const single = pick(d, ['fileUrl', 'file_url', 'storagePath']);
+  return typeof single === 'string' && single ? [single] : [];
 };
 
 const STATUS_BADGE: Record<string, string> = {
@@ -98,10 +138,12 @@ function fmtDateTime(value: string): string {
 }
 
 export default function KycQueuePage() {
-  const [status, setStatus] = useState('pending');
+  const [status, setStatus] = useState('all');
   const [rows, setRows] = useState<KycDoc[]>([]);
   const [search, setSearch] = useState('');
   const [docType, setDocType] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [personaFilter, setPersonaFilter] = useState('');
   const [reviewerFilter, setReviewerFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -132,13 +174,15 @@ export default function KycQueuePage() {
   useEffect(() => {
     setSearch('');
     setDocType('');
+    setSourceFilter('');
+    setPersonaFilter('');
     setReviewerFilter('');
     setDateFrom('');
     setDateTo('');
   }, [status]);
 
   // KPI counts are computed from the fetched rows (per-status fetch).
-  const pendingCount = status === 'pending' ? rows.length : undefined;
+  const pendingCount = status === 'pending' ? rows.length : status === 'all' ? rows.filter((d) => String(d.status).toLowerCase() === 'pending').length : undefined;
   const approvedToday = rows.filter((d) => (String(d.status).toLowerCase().includes('verif') || String(d.status).toLowerCase() === 'approved') && isToday(String(pick(d, ['reviewedAt', 'updatedAt']) ?? submittedAt(d)))).length;
   const rejectedToday = rows.filter((d) => String(d.status).toLowerCase() === 'rejected' && isToday(String(pick(d, ['reviewedAt', 'updatedAt']) ?? submittedAt(d)))).length;
   const turnaroundDays = rows
@@ -155,8 +199,12 @@ export default function KycQueuePage() {
   // Search + filters (AND) on top of the selected status; KPIs stay status-wide.
   const docTypeOptions = [...new Set(rows.map((d) => String(d.docType ?? '')).filter(Boolean))].sort();
   const reviewerOptions = [...new Set(rows.map((d) => reviewer(d)).filter((r) => r !== '—'))].sort();
+  const personaOptions = [...new Set(rows.map((d) => personaLabel(d.persona)).filter((p) => p !== '—'))].sort();
+  const sourceOptions = [...new Set(rows.map((d) => sourceLabel(d.source)))].sort();
   const visible = rows.filter((d) => {
     if (docType && String(d.docType ?? '') !== docType) return false;
+    if (sourceFilter && sourceLabel(d.source) !== sourceFilter) return false;
+    if (personaFilter && personaLabel(d.persona) !== personaFilter) return false;
     if (reviewerFilter && reviewer(d) !== reviewerFilter) return false;
     if (dateFrom || dateTo) {
       const day = submittedAt(d).slice(0, 10);
@@ -174,6 +222,8 @@ export default function KycQueuePage() {
     rows: visible.map((d) => ({
       docId: docId(d),
       docType: d.docType ?? '',
+      persona: personaLabel(d.persona),
+      source: sourceLabel(d.source),
       user: d.user?.name ?? '',
       phone: d.user?.phone ?? '',
       status: d.status ?? '',
@@ -210,6 +260,8 @@ export default function KycQueuePage() {
       ),
     },
     { key: 'docType', label: 'Doc type', render: (d) => d.docType ?? '—' },
+    { key: 'source', label: 'Source', render: (d) => sourceBadge(d.source) },
+    { key: 'persona', label: 'Persona', render: (d) => <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">{personaLabel(d.persona)}</span> },
     {
       key: 'status',
       label: 'Status',
@@ -233,15 +285,15 @@ export default function KycQueuePage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiStat label="Pending" value={pendingCount ?? '—'} tone={pendingCount ? 'harvest' : 'default'} />
-        <KpiStat label="Approved today" value={status === 'pending' ? '—' : approvedToday} sub={status === 'pending' ? 'switch status filter' : undefined} />
-        <KpiStat label="Rejected today" value={status === 'pending' ? '—' : rejectedToday} sub={status === 'pending' ? 'switch status filter' : undefined} />
-        <KpiStat label="Avg turnaround (days)" value={avgTurnaround ?? '—'} />
+        <KpiStat label="Pending" value={pendingCount ?? '—'} tone={pendingCount ? 'harvest' : 'default'} icon="⏳" />
+        <KpiStat label="Approved today" value={status === 'pending' ? '—' : approvedToday} sub={status === 'pending' ? 'switch status filter' : undefined} icon="✅" />
+        <KpiStat label="Rejected today" value={status === 'pending' ? '—' : rejectedToday} sub={status === 'pending' ? 'switch status filter' : undefined} icon="🚫" />
+        <KpiStat label="Avg turnaround (days)" value={avgTurnaround ?? '—'} icon="⏱" />
       </div>
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Status</span>
-        {(['pending', 'verified', 'rejected'] as const).map((s) => (
+        {(['pending', 'verified', 'rejected', 'all'] as const).map((s) => (
           <button
             key={s}
             type="button"
@@ -270,6 +322,18 @@ export default function KycQueuePage() {
             <option key={t} value={t}>{t}</option>
           ))}
         </select>
+        <select value={personaFilter} onChange={(e) => setPersonaFilter(e.target.value)} className="input-field !w-44" aria-label="Filter by persona">
+          <option value="">Persona: all</option>
+          {personaOptions.map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
+        </select>
+        <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input-field !w-40" aria-label="Filter by source">
+          <option value="">Source: all</option>
+          {sourceOptions.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
         <select value={reviewerFilter} onChange={(e) => setReviewerFilter(e.target.value)} className="input-field !w-44" aria-label="Filter by reviewer">
           <option value="">Reviewer: all</option>
           {reviewerOptions.map((r) => (
@@ -284,7 +348,7 @@ export default function KycQueuePage() {
         </span>
         <button
           type="button"
-          onClick={() => { setSearch(''); setDocType(''); setReviewerFilter(''); setDateFrom(''); setDateTo(''); }}
+          onClick={() => { setSearch(''); setDocType(''); setSourceFilter(''); setPersonaFilter(''); setReviewerFilter(''); setDateFrom(''); setDateTo(''); }}
           className="btn-ghost !py-1.5 text-xs"
         >
           Clear
@@ -317,9 +381,35 @@ export default function KycQueuePage() {
           <div className="space-y-4">
             <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm">
               <p><span className="font-semibold text-slate-700">User:</span> {reviewTarget.user?.name ?? '—'} {reviewTarget.user?.phone ? `(${reviewTarget.user.phone})` : ''}</p>
+              <p><span className="font-semibold text-slate-700">Persona:</span> {personaLabel(reviewTarget.persona)}</p>
+              <p><span className="font-semibold text-slate-700">Source:</span> {sourceLabel(reviewTarget.source)}</p>
               <p><span className="font-semibold text-slate-700">Submitted:</span> {fmtDateTime(submittedAt(reviewTarget))}</p>
               <p><span className="font-semibold text-slate-700">Status:</span> {reviewTarget.status ?? '—'}</p>
             </div>
+
+            {reviewTarget.source === 'digilocker' && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+                <p className="font-bold">Auto-verified via DigiLocker — no admin review required.</p>
+                <p className="mt-1">
+                  Masked Aadhaar: <span className="font-semibold">{String(reviewTarget.maskedAadhaar || '—')}</span>
+                  {' · '}Signature verified: <span className="font-semibold">{reviewTarget.signatureVerified ? 'Yes' : 'No'}</span>
+                </p>
+                {String(reviewTarget.error || '') && (
+                  <p className="mt-1 text-red-700">Provider error: {String(reviewTarget.error)}</p>
+                )}
+              </div>
+            )}
+
+            {typeof reviewTarget.riskScore === 'number' && (
+              <div className={`rounded-xl px-4 py-3 text-xs ${reviewTarget.riskScore >= 70 ? 'border border-red-200 bg-red-50 text-red-700' : reviewTarget.riskScore >= 40 ? 'border border-amber-200 bg-amber-50 text-amber-800' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+                <p className="font-bold">AI risk score: {reviewTarget.riskScore}/100</p>
+                {Array.isArray(reviewTarget.riskReasons) && reviewTarget.riskReasons.length > 0 && (
+                  <ul className="mt-1 list-inside list-disc">
+                    {(reviewTarget.riskReasons as unknown[]).map((r, i) => <li key={i}>{String(r)}</li>)}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {images(reviewTarget).length ? (
               <div className="grid grid-cols-2 gap-3">
@@ -337,7 +427,9 @@ export default function KycQueuePage() {
 
             <DynamicFields row={reviewTarget as unknown as Record<string, unknown>} />
 
-            <ReviewActions onDecide={decide} />
+            {reviewTarget.source === 'digilocker'
+              ? <p className="rounded-lg bg-slate-50 px-4 py-3 text-xs text-slate-500">This entry was verified by the DigiLocker provider itself — it is read-only here. Case-upload entries keep the approve/reject actions below.</p>
+              : <ReviewActions onDecide={decide} />}
           </div>
         </Modal>
       )}

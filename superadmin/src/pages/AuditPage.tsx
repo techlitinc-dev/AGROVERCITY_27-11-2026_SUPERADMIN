@@ -210,12 +210,12 @@ export default function AuditPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Actions (24h)" value={kpis ? fmtNum(kpis.actions24h) : '—'} />
-        <KpiStat label="Actions (30d)" value={kpis ? fmtNum(kpis.actions30d) : '—'} />
-        <KpiStat label="Operators" value={kpis ? fmtNum(Object.keys(kpis.byOperator).length) : '—'} />
-        <KpiStat label="Modules touched" value={kpis ? fmtNum(Object.keys(kpis.byModule).length) : '—'} />
-        <KpiStat label="Attempted (failed)" value={kpis ? fmtNum(kpis.attempted) : '—'} tone={kpis?.attempted ? 'danger' : 'default'} />
-        <KpiStat label="Exports (30d)" value={kpis ? fmtNum(kpis.exports30d) : '—'} />
+        <KpiStat label="Actions (24h)" value={kpis ? fmtNum(kpis.actions24h) : '—'} icon="🗓" />
+        <KpiStat label="Actions (30d)" value={kpis ? fmtNum(kpis.actions30d) : '—'} icon="📋" />
+        <KpiStat label="Operators" value={kpis ? fmtNum(Object.keys(kpis.byOperator).length) : '—'} icon="👤" />
+        <KpiStat label="Modules touched" value={kpis ? fmtNum(Object.keys(kpis.byModule).length) : '—'} icon="🧩" />
+        <KpiStat label="Attempted (failed)" value={kpis ? fmtNum(kpis.attempted) : '—'} tone={kpis?.attempted ? 'danger' : 'default'} icon="🚫" />
+        <KpiStat label="Exports (30d)" value={kpis ? fmtNum(kpis.exports30d) : '—'} icon="📤" />
       </div>
 
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">{error}</p>}

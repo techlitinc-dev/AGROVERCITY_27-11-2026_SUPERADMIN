@@ -31,11 +31,11 @@ export default function GurukulOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiStat label="Total instructors" value={k ? fmtNum(k.totalInstructors) : '—'} />
-        <KpiStat label="Active courses" value={k ? fmtNum(k.activeCourses) : '—'} />
-        <KpiStat label="Total enrollments" value={k ? fmtNum(k.totalEnrollments) : '—'} />
-        <KpiStat label="Completions (30d)" value={k ? fmtNum(k.completions30d) : '—'} />
-        <KpiStat label="Questions answered" value={k ? `${fmtNum(k.questionsAnsweredPct)}%` : '—'} />
+        <KpiStat label="Total instructors" value={k ? fmtNum(k.totalInstructors) : '—'} icon="👨‍🏫" />
+        <KpiStat label="Active courses" value={k ? fmtNum(k.activeCourses) : '—'} icon="📚" />
+        <KpiStat label="Total enrollments" value={k ? fmtNum(k.totalEnrollments) : '—'} icon="🎓" />
+        <KpiStat label="Completions (30d)" value={k ? fmtNum(k.completions30d) : '—'} icon="🏆" />
+        <KpiStat label="Questions answered" value={k ? `${fmtNum(k.questionsAnsweredPct)}%` : '—'} icon="❓" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

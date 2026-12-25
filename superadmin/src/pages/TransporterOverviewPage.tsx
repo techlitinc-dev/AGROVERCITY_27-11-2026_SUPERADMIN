@@ -31,12 +31,12 @@ export default function TransporterOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Total transporters" value={k ? fmtNum(k.totalTransporters) : '—'} />
-        <KpiStat label="Vehicles & drivers" value={k ? fmtNum(k.vehiclesDrivers) : '—'} />
-        <KpiStat label="Trips (30d)" value={k ? fmtNum(k.trips30d) : '—'} />
-        <KpiStat label="Live trips now" value={k ? fmtNum(k.liveTripsNow) : '—'} />
-        <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} />
-        <KpiStat label="Trip revenue (30d)" value={k ? `₹${fmtNum(k.tripRevenue30d)}` : '—'} />
+        <KpiStat label="Total transporters" value={k ? fmtNum(k.totalTransporters) : '—'} icon="🚛" />
+        <KpiStat label="Vehicles & drivers" value={k ? fmtNum(k.vehiclesDrivers) : '—'} icon="🚚" />
+        <KpiStat label="Trips (30d)" value={k ? fmtNum(k.trips30d) : '—'} icon="🛣" />
+        <KpiStat label="Live trips now" value={k ? fmtNum(k.liveTripsNow) : '—'} icon="📡" />
+        <KpiStat label="Pending requests" value={k ? fmtNum(k.pendingRequests) : '—'} icon="⏳" />
+        <KpiStat label="Trip revenue (30d)" value={k ? `₹${fmtNum(k.tripRevenue30d)}` : '—'} icon="💰" />
       </div>
 
       <section className="card p-5">

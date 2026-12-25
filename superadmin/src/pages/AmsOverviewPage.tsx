@@ -35,12 +35,12 @@ export default function AmsOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Sellers" value={k?.sellers != null ? fmtNum(k.sellers) : '—'} />
-        <KpiStat label="Products" value={data ? fmtNum(data.products.total) : '—'} />
-        <KpiStat label="Orders" value={k?.totalOrders != null ? fmtNum(k.totalOrders) : '—'} />
-        <KpiStat label="GMV" value={fmtMoney(k?.gmv)} />
-        <KpiStat label="Avg order" value={fmtMoney(k?.aov)} />
-        <KpiStat label="Return rate" value={k?.returnRate != null ? `${k.returnRate}%` : '—'} />
+        <KpiStat label="Sellers" value={k?.sellers != null ? fmtNum(k.sellers) : '—'} icon="🏪" />
+        <KpiStat label="Products" value={data ? fmtNum(data.products.total) : '—'} icon="📦" />
+        <KpiStat label="Orders" value={k?.totalOrders != null ? fmtNum(k.totalOrders) : '—'} icon="🧾" />
+        <KpiStat label="GMV" value={fmtMoney(k?.gmv)} icon="💰" />
+        <KpiStat label="Avg order" value={fmtMoney(k?.aov)} icon="🧮" />
+        <KpiStat label="Return rate" value={k?.returnRate != null ? `${k.returnRate}%` : '—'} icon="↩️" />
       </div>
 
       {/* monthly GMV mini chart */}

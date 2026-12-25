@@ -108,11 +108,11 @@ export default function WomenHubOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiStat label="Women-hub users" value={k ? fmtNum(k.totalWomen) : '—'} />
-        <KpiStat label={`Active enterprises (${rangeLabel})`} value={k ? fmtNum(k.activeEnterprises) : '—'} />
-        <KpiStat label={`Income recorded (${rangeLabel})`} value={k ? `₹${fmtNum(k.income30d)}` : '—'} />
-        <KpiStat label="Gardens active" value={k ? fmtNum(k.gardensActive) : '—'} />
-        <KpiStat label={`Ledger entries (${rangeLabel})`} value={k ? fmtNum(k.ledgerEntries30d) : '—'} />
+        <KpiStat label="Women-hub users" value={k ? fmtNum(k.totalWomen) : '—'} icon="👩‍🌾" />
+        <KpiStat label={`Active enterprises (${rangeLabel})`} value={k ? fmtNum(k.activeEnterprises) : '—'} icon="🏪" />
+        <KpiStat label={`Income recorded (${rangeLabel})`} value={k ? `₹${fmtNum(k.income30d)}` : '—'} icon="💰" />
+        <KpiStat label="Gardens active" value={k ? fmtNum(k.gardensActive) : '—'} icon="🌿" />
+        <KpiStat label={`Ledger entries (${rangeLabel})`} value={k ? fmtNum(k.ledgerEntries30d) : '—'} icon="📒" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

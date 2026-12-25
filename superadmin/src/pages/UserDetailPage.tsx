@@ -694,7 +694,6 @@ export default function UserDetailPage() {
         email: profile?.email ?? '',
         status: profile?.status,
         kyc: profile?.kyc_status,
-        trust: profile?.trust_score,
         personas: (profile?.personas ?? []).map((p) => personaLabel(p.role)).join('|'),
         joined: profile?.created_at,
       },
@@ -760,11 +759,6 @@ export default function UserDetailPage() {
               <span className="rounded bg-slate-100 px-2 py-1 font-bold uppercase tracking-wide text-slate-600">
                 KYC {profile?.kyc_status ?? '—'}
               </span>
-              {profile?.trust_score != null && (
-                <span className="rounded bg-slate-100 px-2 py-1 font-bold uppercase tracking-wide text-slate-600">
-                  trust {profile.trust_score}
-                </span>
-              )}
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
               <button type="button" onClick={openActivity} className="btn-ghost">

@@ -405,7 +405,6 @@ export interface UserProfile {
   is_blocked?: boolean;
   kyc_status?: string;
   created_at?: string;
-  trust_score?: number;
   personas?: { role: string; is_active?: boolean }[];
   [key: string]: unknown;
 }

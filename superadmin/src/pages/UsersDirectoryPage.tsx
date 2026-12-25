@@ -379,11 +379,11 @@ export default function UsersDirectoryPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiStat label="Total users" value={stats?.total_users != null ? fmtNum(stats.total_users) : '—'} />
-        <KpiStat label="New (range)" value={stats?.new_users_in_range != null ? fmtNum(stats.new_users_in_range) : '—'} />
-        <KpiStat label="KYC verified" value={stats?.kycVerifiedPct != null ? `${stats.kycVerifiedPct}%` : '—'} />
-        <KpiStat label="KYC pending" value={stats?.kyc_backlog != null ? fmtNum(stats.kyc_backlog) : '—'} tone={stats?.kyc_backlog ? 'harvest' : 'default'} />
-        <KpiStat label="Suspended" value={stats?.blocked_accounts != null ? fmtNum(stats.blocked_accounts) : '—'} tone={stats?.blocked_accounts ? 'danger' : 'default'} />
+        <KpiStat label="Total users" value={stats?.total_users != null ? fmtNum(stats.total_users) : '—'} icon="👥" />
+        <KpiStat label="New (range)" value={stats?.new_users_in_range != null ? fmtNum(stats.new_users_in_range) : '—'} icon="🗓" />
+        <KpiStat label="KYC verified" value={stats?.kycVerifiedPct != null ? `${stats.kycVerifiedPct}%` : '—'} icon="🛡" />
+        <KpiStat label="KYC pending" value={stats?.kyc_backlog != null ? fmtNum(stats.kyc_backlog) : '—'} tone={stats?.kyc_backlog ? 'harvest' : 'default'} icon="⏳" />
+        <KpiStat label="Suspended" value={stats?.blocked_accounts != null ? fmtNum(stats.blocked_accounts) : '—'} tone={stats?.blocked_accounts ? 'danger' : 'default'} icon="🚫" />
       </div>
 
       {/* filter bar */}

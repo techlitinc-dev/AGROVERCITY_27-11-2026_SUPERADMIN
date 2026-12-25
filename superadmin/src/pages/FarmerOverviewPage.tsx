@@ -31,12 +31,12 @@ export default function FarmerOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Total farmers" value={k ? fmtNum(k.totalFarmers) : '—'} />
-        <KpiStat label="KYC-verified" value={k ? `${fmtNum(k.kycVerifiedPct)}%` : '—'} />
-        <KpiStat label="Active this week" value={k ? fmtNum(k.activeThisWeek) : '—'} />
-        <KpiStat label="Crops registered" value={k ? fmtNum(k.cropsRegistered) : '—'} />
-        <KpiStat label="Produce listed (30d)" value={k ? fmtNum(k.produceListed30d) : '—'} />
-        <KpiStat label="Vehicle bookings (30d)" value={k ? fmtNum(k.vehicleBookings30d) : '—'} />
+        <KpiStat label="Total farmers" value={k ? fmtNum(k.totalFarmers) : '—'} icon="👨‍🌾" />
+        <KpiStat label="KYC-verified" value={k ? `${fmtNum(k.kycVerifiedPct)}%` : '—'} icon="🛡" />
+        <KpiStat label="Active this week" value={k ? fmtNum(k.activeThisWeek) : '—'} icon="⚡" />
+        <KpiStat label="Crops registered" value={k ? fmtNum(k.cropsRegistered) : '—'} icon="🌾" />
+        <KpiStat label="Produce listed (30d)" value={k ? fmtNum(k.produceListed30d) : '—'} icon="🧺" />
+        <KpiStat label="Vehicle bookings (30d)" value={k ? fmtNum(k.vehicleBookings30d) : '—'} icon="🚜" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -37,11 +37,11 @@ export default function VyapariOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiStat label="Total vyaparis" value={k ? fmtNum(k.totalVyaparis) : '—'} />
-        <KpiStat label="Active this week" value={k ? fmtNum(k.activeThisWeek) : '—'} />
-        <KpiStat label="Requirements (30d)" value={k ? fmtNum(k.requirements30d) : '—'} />
-        <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} />
-        <KpiStat label="Searches (30d)" value={k ? fmtNum(k.searches30d) : '—'} />
+        <KpiStat label="Total vyaparis" value={k ? fmtNum(k.totalVyaparis) : '—'} icon="🧑‍💼" />
+        <KpiStat label="Active this week" value={k ? fmtNum(k.activeThisWeek) : '—'} icon="⚡" />
+        <KpiStat label="Requirements (30d)" value={k ? fmtNum(k.requirements30d) : '—'} icon="📋" />
+        <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} icon="🤝" />
+        <KpiStat label="Searches (30d)" value={k ? fmtNum(k.searches30d) : '—'} icon="🔍" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

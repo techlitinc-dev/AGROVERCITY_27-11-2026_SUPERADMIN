@@ -355,10 +355,10 @@ export default function ChatLogsPanel({
     <div className="space-y-3">
       {!compact && data && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiStat label="Conversations" value={fmtNum(data.kpis.totalChats)} />
-          <KpiStat label="Active chats" value={fmtNum(data.kpis.activeChats)} />
-          <KpiStat label="Sealed (dispute / admin)" value={fmtNum(data.kpis.sealedChats)} tone={data.kpis.sealedChats ? 'danger' : 'default'} />
-          <KpiStat label="Total messages" value={fmtNum(data.kpis.messagesTotal)} />
+          <KpiStat label="Conversations" value={fmtNum(data.kpis.totalChats)} icon="💬" />
+          <KpiStat label="Active chats" value={fmtNum(data.kpis.activeChats)} icon="⚡" />
+          <KpiStat label="Sealed (dispute / admin)" value={fmtNum(data.kpis.sealedChats)} tone={data.kpis.sealedChats ? 'danger' : 'default'} icon="🔒" />
+          <KpiStat label="Total messages" value={fmtNum(data.kpis.messagesTotal)} icon="✉️" />
         </div>
       )}
 

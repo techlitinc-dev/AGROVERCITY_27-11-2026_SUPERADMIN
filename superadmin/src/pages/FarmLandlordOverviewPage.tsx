@@ -31,11 +31,11 @@ export default function FarmLandlordOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiStat label="Total landlords" value={k ? fmtNum(k.totalLandlords) : '—'} />
-        <KpiStat label="Land requests (30d)" value={k ? fmtNum(k.landRequests30d) : '—'} />
-        <KpiStat label="Requests received (30d)" value={k ? fmtNum(k.requestsReceived30d) : '—'} />
-        <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} />
-        <KpiStat label="Fulfilment rate" value={k ? `${fmtNum(k.fulfilmentRate)}%` : '—'} />
+        <KpiStat label="Total landlords" value={k ? fmtNum(k.totalLandlords) : '—'} icon="🏡" />
+        <KpiStat label="Land requests (30d)" value={k ? fmtNum(k.landRequests30d) : '—'} icon="📋" />
+        <KpiStat label="Requests received (30d)" value={k ? fmtNum(k.requestsReceived30d) : '—'} icon="📥" />
+        <KpiStat label="Connections (30d)" value={k ? fmtNum(k.connections30d) : '—'} icon="🤝" />
+        <KpiStat label="Fulfilment rate" value={k ? `${fmtNum(k.fulfilmentRate)}%` : '—'} icon="✅" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

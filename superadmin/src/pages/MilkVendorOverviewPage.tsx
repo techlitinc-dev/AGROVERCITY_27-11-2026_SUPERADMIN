@@ -31,12 +31,12 @@ export default function MilkVendorOverviewPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <KpiStat label="Total vendors" value={k ? fmtNum(k.totalVendors) : '—'} />
-        <KpiStat label="Active clients" value={k ? fmtNum(k.activeClients) : '—'} />
-        <KpiStat label="Volume today (L)" value={k ? fmtNum(k.dailyVolumeToday) : '—'} />
-        <KpiStat label="Monthly billing" value={k ? `₹${fmtNum(k.monthlyBilling)}` : '—'} />
-        <KpiStat label="Collection rate" value={k ? `${fmtNum(k.collectionRate)}%` : '—'} />
-        <KpiStat label="Active routes" value={k ? fmtNum(k.activeRoutes) : '—'} />
+        <KpiStat label="Total vendors" value={k ? fmtNum(k.totalVendors) : '—'} icon="🥛" />
+        <KpiStat label="Active clients" value={k ? fmtNum(k.activeClients) : '—'} icon="👥" />
+        <KpiStat label="Volume today (L)" value={k ? fmtNum(k.dailyVolumeToday) : '—'} icon="🫗" />
+        <KpiStat label="Monthly billing" value={k ? `₹${fmtNum(k.monthlyBilling)}` : '—'} icon="💰" />
+        <KpiStat label="Collection rate" value={k ? `${fmtNum(k.collectionRate)}%` : '—'} icon="✅" />
+        <KpiStat label="Active routes" value={k ? fmtNum(k.activeRoutes) : '—'} icon="🛣" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
