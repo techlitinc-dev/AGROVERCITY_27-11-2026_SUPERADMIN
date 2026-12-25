@@ -428,12 +428,21 @@ export default function OpsFeaturePage() {
     {
       key: '__actions',
       label: 'Actions',
-      render: (r: Row) => (
-        <RowActionsMenu
-          actions={feature.actions.filter((a) => !a.creates)}
-          onSelect={(a) => setPending({ action: a, target: r })}
-        />
-      ),
+      render: (r: Row) => {
+        // Maker-checker decisions (approve/reject) only apply to pending rows;
+        // decided or auto-approved rows stay read-only.
+        const decided = s(r.status) !== '' && s(r.status).toLowerCase() !== 'pending';
+        const rowActions = feature.actions.filter(
+          (a) => !a.creates && !(decided && (a.key === 'approve' || a.key === 'reject')),
+        );
+        if (!rowActions.length) return <span className="text-xs text-slate-300">—</span>;
+        return (
+          <RowActionsMenu
+            actions={rowActions}
+            onSelect={(a) => setPending({ action: a, target: r })}
+          />
+        );
+      },
     },
   ];
 

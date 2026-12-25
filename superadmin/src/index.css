@@ -30,6 +30,140 @@
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Dark theme re-skin layer.
+   The app hardcodes light-theme utilities (bg-white, text-slate-900, …) across
+   ~70 files; instead of a per-file sweep, these scoped overrides flip the most
+   common utilities under `.dark`. Specificity (0,2,0)+ beats the generated
+   utility (0,1,0). Tune the palette here only.
+--------------------------------------------------------------------------- */
+.dark body {
+  background-color: #0b1220;
+}
+
+/* Surfaces */
+.dark .bg-white,
+.dark [class~='bg-white'] {
+  background-color: #1c2942;
+}
+.dark .bg-white\/95,
+.dark .bg-white\/90,
+.dark .bg-white\/80 {
+  background-color: rgb(28 41 66 / 0.95);
+}
+.dark .bg-slate-50,
+.dark .bg-slate-50\/50,
+.dark .bg-slate-50\/60,
+.dark .bg-slate-50\/70,
+.dark .bg-slate-50\/80 {
+  background-color: #141f36;
+}
+.dark .bg-slate-100,
+.dark .bg-slate-100\/90 {
+  background-color: #233252;
+}
+.dark .bg-slate-200,
+.dark .bg-slate-200\/70 {
+  background-color: #2c3d61;
+}
+.dark .hover\:bg-slate-50:hover {
+  background-color: #233252;
+}
+.dark .hover\:bg-slate-100:hover {
+  background-color: #2c3d61;
+}
+.dark .hover\:bg-slate-200:hover {
+  background-color: #35476e;
+}
+.dark .disabled\:bg-slate-100:disabled {
+  background-color: #1c2942;
+}
+
+/* Text */
+.dark .text-slate-900,
+.dark .text-slate-800 {
+  color: #e8edf7;
+}
+.dark .text-slate-700 {
+  color: #c9d4e8;
+}
+.dark .text-slate-600 {
+  color: #9fb0cd;
+}
+.dark .text-slate-500 {
+  color: #8298bd;
+}
+.dark .text-slate-400 {
+  color: #6b80a5;
+}
+.dark .placeholder-slate-400::placeholder {
+  color: #6b80a5;
+}
+
+/* Borders, rings, dividers */
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .border-slate-200\/70,
+.dark .border-slate-200\/80,
+.dark .border-slate-300 {
+  border-color: #2c3d61;
+}
+.dark .border-slate-400 {
+  border-color: #3d507a;
+}
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #2c3d61;
+}
+.dark .ring-slate-200,
+.dark .ring-slate-300 {
+  --tw-ring-color: #2c3d61;
+}
+.dark .ring-slate-100 {
+  --tw-ring-color: #233252;
+}
+
+/* Shared building blocks */
+.dark .card {
+  background-color: #1c2942;
+  border-color: #2c3d61;
+}
+.dark .input-field {
+  background-color: #141f36;
+  border-color: #2c3d61;
+  color: #e8edf7;
+}
+.dark .btn-ghost {
+  background-color: #1c2942;
+  border-color: #2c3d61;
+  color: #c9d4e8;
+}
+.dark .btn-ghost:hover {
+  background-color: #233252;
+}
+
+/* Table internals and misc components that pin near-white colors */
+.dark .shimmer-bg {
+  background: linear-gradient(90deg, #1c2942 0%, #233252 50%, #1c2942 100%);
+  background-size: 200% 100%;
+}
+
+/* Scrollbars */
+.dark ::-webkit-scrollbar-track {
+  background: #141f36;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #2c3d61;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3d507a;
+}
+
+/* Header backdrop blur uses bg-white/95 — keep readable over content */
+.dark header[class*='bg-white'] {
+  background-color: rgb(28 41 66 / 0.95);
+}
+
 /* Stagger delay utilities for sequential list animation */
 .stagger-1 { animation-delay: 50ms; }
 .stagger-2 { animation-delay: 100ms; }

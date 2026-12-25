@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { personaKeyFromRoute, personaRoute } from '../lib/personas';
 
@@ -115,6 +116,7 @@ export default function AppLayout() {
 
           <div className="ml-auto flex items-center gap-3">
             <NotificationBell />
+            <ThemeToggle />
             <button type="button" onClick={() => void onLogout()} className="btn-ghost !py-1.5">
               Logout
             </button>

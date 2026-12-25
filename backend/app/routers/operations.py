@@ -129,7 +129,7 @@ FEATURES: tuple[Feature, ...] = (
         key="approvals",
         persona="platform",
         title="Approvals",
-        description="Pending approval requests across all personas and content types.",
+        description="Approval requests across all personas and content types — maker-checker queue plus auto-approved (below-threshold) executions.",
         list_path="/v1/admin/approvals",
         id_keys=("approvalId", "id"),
         columns=(
@@ -139,9 +139,10 @@ FEATURES: tuple[Feature, ...] = (
             ("submittedBy", "Submitted by", TEXT),
             ("submittedAt", "Submitted", DATE),
             ("status", "Status", BADGE),
+            ("decidedBy", "Decided by", TEXT),
         ),
         filters=(
-            ("status", "Status", (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))),
+            ("status", "Status", (("all", "All"), ("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("auto", "Auto-approved"))),
             ("type", "Type", ()),
             ("submitted", "Submitted", (), "date", "submittedAt"),
         ),
